@@ -12,28 +12,16 @@ class Patient extends Model
 {
     use HasFactory;
 
-    /** A patient must be older than this many years at registration. */
-    public const MIN_AGE = 16;
+    /** Kept for older code: the age rule is on users.birth_date now (User::MIN_AGE). */
+    public const MIN_AGE = User::MIN_AGE;
 
     public const GENDERS = ['male', 'female'];
+
     public const MARITAL_STATUSES = ['single', 'married'];
 
     public $timestamps = false;
 
-    protected $fillable = ['user_id', 'dob', 'gender', 'marital_status'];
-
-    /** `age` is calculated from dob, so it never goes out of date. */
-    protected $appends = ['age'];
-
-    protected function casts(): array
-    {
-        return ['dob' => 'date'];
-    }
-
-    public function getAgeAttribute(): ?int
-    {
-        return $this->dob?->age;
-    }
+    protected $fillable = ['user_id', 'gender', 'marital_status'];
 
     public function user(): BelongsTo
     {
@@ -48,6 +36,11 @@ class Patient extends Model
     public function moodLogs(): HasMany
     {
         return $this->hasMany(MoodLog::class);
+    }
+
+    public function doctorChats(): HasMany
+    {
+        return $this->hasMany(DoctorChat::class);
     }
 
     public function challenges(): BelongsToMany

@@ -87,3 +87,28 @@ services:
         sync: false
       - key: ARTICLE_CRON_TOKEN
         sync: false
+      # --- calls, doctor chats and payments (ERD v4) ---
+      - key: PAYMENTS_DRIVER    # fake = paid at once (demo) ; paymob = real payments
+        value: fake
+      - key: PAYMENTS_CRON_TOKEN  # any long random text; the same value goes in the GitHub secret
+        sync: false
+      - key: DOCTOR_SHARE_PERCENT # part of every payment that goes to the doctor
+        value: "100"
+      - key: CALMA_FREE_CHAT_MESSAGES
+        value: "3"
+      - key: CALMA_CHAT_ACCESS_DAYS
+        value: "7"
+      - key: PAYMOB_SECRET_KEY  # Paymob dashboard > Settings > Account info (only when PAYMENTS_DRIVER=paymob)
+        sync: false
+      - key: PAYMOB_PUBLIC_KEY
+        sync: false
+      - key: PAYMOB_HMAC_SECRET
+        sync: false
+      - key: PAYMOB_INTEGRATION_CARD
+        sync: false
+      - key: PAYMOB_INTEGRATION_WALLET
+        sync: false
+      - key: PAYMOB_INTEGRATION_INSTAPAY
+        sync: false
+      - key: PAYMOB_REDIRECT_URL  # where the app goes after paying (optional)
+        sync: false

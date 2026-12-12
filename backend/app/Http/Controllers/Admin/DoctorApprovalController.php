@@ -17,7 +17,7 @@ class DoctorApprovalController extends Controller
     {
         $request->validate(['status' => ['nullable', 'in:pending,active,rejected']]);
 
-        $doctors = DoctorProfile::with('user:id,first_name,last_name,email')
+        $doctors = DoctorProfile::with('user:id,name,email,birth_date')
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
             ->latest('id')
             ->paginate(15);
@@ -28,7 +28,7 @@ class DoctorApprovalController extends Controller
     // GET /api/admin/doctors/{doctor} : the doctor's file, with links to the ID card and the certificate
     public function show(DoctorProfile $doctor): JsonResponse
     {
-        $doctor->load('user:id,first_name,last_name,email');
+        $doctor->load('user:id,name,email,birth_date');
 
         return response()->json([
             'doctor' => $doctor,

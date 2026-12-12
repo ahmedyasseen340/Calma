@@ -33,14 +33,13 @@ class AdminTest extends TestCase
 
     private function doctor(string $status = 'pending', string $email = 'doc@example.com'): User
     {
-        $u = User::factory()->create(['role' => 'doctor', 'email' => $email, 'first_name' => 'Sara', 'last_name' => 'Hassan']);
+        $u = User::factory()->create(['role' => 'doctor', 'email' => $email, 'name' => 'Sara Hassan']);
         Storage::disk('public')->put("doctors/photos/{$email}.jpg", 'x');
         Storage::disk('local')->put("doctors/id_cards/{$email}.jpg", 'id-card-bytes');
         Storage::disk('local')->put("doctors/certificates/{$email}.jpg", 'certificate-bytes');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'dob' => '1985-05-20',
-            'id_card_img' => "doctors/id_cards/{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
-            'phone' => '01012345678', 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
+            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'id_card_img' => "doctors/id_cards/{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
+            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
         ]);
 
         return $u;
@@ -48,7 +47,7 @@ class AdminTest extends TestCase
 
     private function patient(string $email = 'pat@example.com'): User
     {
-        $u = User::factory()->create(['role' => 'patient', 'email' => $email, 'first_name' => 'Ali', 'last_name' => 'Mostafa']);
+        $u = User::factory()->create(['role' => 'patient', 'email' => $email, 'name' => 'Ali Mostafa']);
         Patient::factory()->create(['user_id' => $u->id]);
 
         return $u;
@@ -175,12 +174,12 @@ class AdminTest extends TestCase
     {
         $patient = $this->patient();
         Storage::disk('local')->put('chat-audio/a.m4a', 'sound');
-        ChatMessage::create(['patient_id' => $patient->patient->id, 'message' => 'hi', 'audio_path' => 'chat-audio/a.m4a']);
+        ChatMessage::create(['patient_id' => $patient->patient->id, 'message' => 'hi', 'voice_path' => 'chat-audio/a.m4a']);
         $this->admin();
 
         $this->getJson('/api/admin/patients')->assertOk()
             ->assertJsonPath('data.0.user.email', 'pat@example.com')
-            ->assertJsonStructure(['data' => [['age', 'gender', 'marital_status']]]);
+            ->assertJsonStructure(['data' => [['gender', 'marital_status', 'user' => ['name', 'age', 'birth_date']]]]);
 
         $this->deleteJson("/api/admin/patients/{$patient->patient->id}")->assertOk();
 
@@ -201,7 +200,7 @@ class AdminTest extends TestCase
         $this->getJson('/api/admin/posts')->assertOk()->assertJsonCount(2, 'data');
         $this->getJson('/api/admin/posts?type=patient')->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.user.first_name', 'Ali')       // the admin sees who wrote it
+            ->assertJsonPath('data.0.user.name', 'Ali Mostafa')       // the admin sees who wrote it
             ->assertJsonPath('data.0.user.email', 'pat@example.com');
 
         $this->deleteJson("/api/admin/posts/{$anonymous->id}")->assertOk();

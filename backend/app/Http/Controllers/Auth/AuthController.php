@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DoctorProfile;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\ContactLinks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,18 +19,17 @@ class AuthController extends Controller
 {
     public function register(Request $request): JsonResponse
     {
-        $isPatient = $request->input('role') === User::ROLE_PATIENT;
-        $oldestAllowedBirthDate = now()->subYears(Patient::MIN_AGE)->toDateString();
+        $request->merge(['contact_links' => ContactLinks::fromRequest($request)]);
+        $oldestAllowedBirthDate = now()->subYears(User::MIN_AGE)->toDateString();
 
         $data = $request->validate([
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['required', Rule::in([User::ROLE_PATIENT, User::ROLE_DOCTOR])],
 
-            // date of birth: patients must be older than Patient::MIN_AGE (16) years
-            'dob' => ['required', 'date', 'after:1900-01-01', $isPatient ? 'before:'.$oldestAllowedBirthDate : 'before:today'],
+            // ERD v4: users.birth_date, the user must be older than 16
+            'birth_date' => ['required', 'date', 'after:1900-01-01', 'before:'.$oldestAllowedBirthDate],
 
             // patient-only fields
             'gender' => ['required_if:role,patient', Rule::in(Patient::GENDERS)],
@@ -37,33 +37,31 @@ class AuthController extends Controller
 
             // doctor-only fields
             'specialization' => ['required_if:role,doctor', 'string', 'max:255'],
+            'bio' => ['nullable', 'string', 'max:'.DoctorProfile::BIO_MAX_LENGTH],
             'id_card_img' => ['required_if:role,doctor', 'image', 'max:4096'],
             'certificate_img' => ['required_if:role,doctor', 'image', 'max:4096'],
-            'phone' => ['required_if:role,doctor', 'string', 'regex:/^\+?[0-9]{8,15}$/'],
-            'clinic_url' => ['nullable', 'url', 'max:255'],
             'photo' => ['required_if:role,doctor', 'image', 'max:4096'],
-            'bio' => ['nullable', 'string', 'max:'.DoctorProfile::BIO_MAX_LENGTH],
+            'call_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'chat_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            ...ContactLinks::rules(required: $request->input('role') === User::ROLE_DOCTOR),
         ], [
-            'phone.regex' => 'رقم التليفون لازم يكون أرقام بس (8 لـ 15 رقم)، ويقدر يبدأ بـ +.',
+            ...ContactLinks::messages(),
             'bio.max' => 'البايو لازم ميزيدش عن '.DoctorProfile::BIO_MAX_LENGTH.' حرف.',
-            'dob.before' => $isPatient
-                ? 'لازم السن يكون أكبر من '.Patient::MIN_AGE.' سنة.'
-                : 'تاريخ الميلاد لازم يكون قبل النهارده.',
+            'birth_date.before' => 'لازم السن يكون أكبر من '.User::MIN_AGE.' سنة.',
         ]);
 
         $user = DB::transaction(function () use ($data, $request) {
             $user = User::create([
-                'first_name' => $data['first_name'],
-                'last_name' => $data['last_name'],
+                'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => $data['password'], // hashed by the model cast
+                'birth_date' => $data['birth_date'],
                 'role' => $data['role'],
             ]);
 
             if ($user->isPatient()) {
                 Patient::create([
                     'user_id' => $user->id,
-                    'dob' => $data['dob'],
                     'gender' => $data['gender'],
                     'marital_status' => $data['marital_status'],
                 ]);
@@ -72,13 +70,13 @@ class AuthController extends Controller
                 DoctorProfile::create([
                     'user_id' => $user->id,
                     'specialization' => $data['specialization'],
-                    'dob' => $data['dob'],
+                    'bio' => $data['bio'] ?? null,
                     'id_card_img' => $request->file('id_card_img')->store('doctors/id_cards'),
                     'certificate_img' => $request->file('certificate_img')->store('doctors/certificates'),
-                    'phone' => $data['phone'],
-                    'clinic_url' => $data['clinic_url'] ?? null,
+                    'contact_links' => ContactLinks::clean($data['contact_links'] ?? []),
+                    'call_price' => $data['call_price'] ?? null,
+                    'chat_price' => $data['chat_price'] ?? null,
                     'photo' => $request->file('photo')->store('doctors/photos', 'public'), // shown to patients, so public disk
-                    'bio' => $data['bio'] ?? null,
                     'status' => DoctorProfile::STATUS_PENDING,
                 ]);
             }

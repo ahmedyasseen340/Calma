@@ -67,38 +67,39 @@ CHATBOT_API_KEY=
 
 Articles take `title, summary, url, cover (image), category_ids[]`; audios take `title, file` (mp3/wav/m4a/aac/ogg, up to 20 MB). Both are multipart/form-data, and updates use POST so file uploads work.
 
-Register takes `first_name` and `last_name` (the users table has no single `name` column; the migration renames the default `name` to `first_name`).
+Register takes one full `name` and a `birth_date` (ERD & Schema v4: both live on `users`).
 
 Send `Accept: application/json` and `Authorization: Bearer <token>`.
 
 ## Registration fields
 | Field | Patient | Doctor |
 |---|---|---|
-| first_name, last_name, email, password (+confirmation), role | required | required |
-| dob (date of birth) | required, **must be older than 16 years** | required, must be in the past |
+| name, email, password (+confirmation), role | required | required |
+| birth_date | required, **must be older than 16 years** | required, **must be older than 16 years** |
 | gender (`male` / `female`) | required | not used |
 | marital_status (`single` / `married`) | required | not used |
 | specialization, id_card_img, certificate_img | not used | required |
-| phone (8 to 15 digits, may start with `+`) | not used | required |
+| contact_links: `contact_links[phones][]` (1 to 3, 8 to 15 digits, may start with `+`) | not used | required |
 | photo (profile picture, image up to 4 MB) | not used | required |
-| clinic_url (link to the clinic) | not used | optional |
+| contact_links: `contact_links[clinic_url]` | not used | optional |
+| call_price, chat_price (EGP) | not used | optional (needed to be booked / paid for chat) |
 | bio (about the doctor) | not used | optional, **max 300 characters** |
 
-- Age is **not stored** as a number: we store `dob` and the API returns a calculated `age` on the patient, so it is always correct.
-- The age rule lives in `AuthController` (it depends on today's date, so it can't be a fixed database CHECK). To change the limit, edit `Patient::MIN_AGE`.
+- Age is **not stored** as a number: we store `users.birth_date` and the API returns a calculated `age`, so it is always correct.
+- The age rule lives in `AuthController` (it depends on today's date, so it can't be a fixed database CHECK). To change the limit, edit `User::MIN_AGE`.
 
 ## Doctor profile
-- `phone` and `clinic_url` are separate columns (they replace the old `contact_links` JSON). `php artisan migrate` converts existing doctors' data automatically, nothing is deleted.
+- Contacts are one `contact_links` JSON column `{"phones": [...], "clinic_url": "..."}` (ERD v4). `php artisan migrate` converts the old `phone` / `clinic_url` columns automatically, nothing is deleted.
 - The profile `photo` is stored on the **public** disk (patients see it), so run `php artisan storage:link`. The ID card and certificate stay on the private disk.
-- `phone` and `photo` are required by the API for new doctors; in the database they are nullable only so doctors who registered before this change keep working.
+- A phone and the `photo` are required by the API for new doctors; in the database they are nullable only so older doctors keep working.
 
 ## Editing your own data
 Send only the fields you want to change. Fields that are not allowed are ignored. `GET /api/auth/me` returns the current data.
 
 | | Can edit | Cannot edit |
 |---|---|---|
-| **Patient** `POST /api/patient/profile` | `first_name`, `last_name`, `dob` (still **older than 16**), `marital_status` | `email`, `gender` |
-| **Doctor** `POST /api/doctor/profile` (multipart when sending a photo) | `first_name`, `last_name`, `phone`, `clinic_url` (send null to clear), `bio` (**max 300 characters**), `photo`, `specialization` | `email`, `dob`, ID card, certificate, `status` |
+| **Patient** `POST /api/patient/profile` | `name`, `birth_date` (still **older than 16**), `marital_status` | `email`, `gender` |
+| **Doctor** `POST /api/doctor/profile` (multipart when sending a photo) | `name`, `contact_links` (phones / clinic_url), `call_price`, `chat_price`, `bio` (**max 300 characters**), `photo`, `specialization` | `email`, `birth_date`, ID card, certificate, `status` |
 
 - **Doctor + specialization:** if the specialization really changes, the account goes back to **`pending`**, the doctor is logged out, and cannot log in until an admin approves again (the answer has `requires_approval: true`). **Any other change keeps the doctor `active`.**
 - A new photo replaces and deletes the old one.
@@ -115,9 +116,17 @@ Send only the fields you want to change. Fields that are not allowed are ignored
 - `POST /api/posts` with `{content}` (max 5000 chars), `GET /api/posts` (newest first, 15 per page), `GET /api/posts/{id}`.
 - Open to patients and doctors only (admins and guests get 403 / 401).
 - Each user can **edit (`POST /api/posts/{id}`) or delete (`DELETE /api/posts/{id}`) only their own posts**; anyone else gets 403.
-- Each post returns its author's `first_name`, `last_name`, `role` (never the email). For doctors it also returns `specialization`, `phone`, `clinic_url`, `bio` and `photo_url`.
+- A patient post never returns its author. A doctor post returns `author` = `{doctor_id, name, specialization, contact_links, bio, photo_url}` (never the email).
+
+## Doctor consultations and payments (ERD v4)
+- **Working hours:** `GET/POST /api/doctor/schedules`, `POST/DELETE /api/doctor/schedules/{id}` (`day_of_week`, `start_time`, `end_time` in Cairo time, `slot_minutes`).
+- **Calls:** `GET /api/doctors/{id}/slots?date=YYYY-MM-DD`, then `POST /api/calls` `{doctor_id, type: voice|video, scheduled_at, method}`. The doctor starts it (`/start`), either side ends it (`/end`). See `docs/api-endpoints.md`.
+- **Doctor chat:** `POST /api/doctor-chats` `{doctor_id}`, messages with an optional private file; 3 free patient messages, then `POST /api/doctor-chats/{id}/pay` buys 7 days.
+- **Payments:** `PAYMENTS_DRIVER=fake` (default, paid at once) or `paymob` (card, Vodafone Cash, InstaPay). Code in `app/Services/Payments`. The doctor's payout is released 2 days after the session by `php artisan payments:process` (hourly).
+- Settings (free messages, days, cancel hours, share) are in `config/calma.php`.
 
 ## If you already ran the old migrations
+On the **shared Supabase database** just run `php artisan migrate` (the ERD v4 migrations keep the data). Never `migrate:fresh` there.
 The `patients` table changed and `posts` is new, so reset the dev database:
 ```bash
 php artisan migrate:fresh --seed
@@ -138,11 +147,11 @@ This drops every table and rebuilds them, so test accounts created earlier in Po
 
 ## Rejected doctor: register the data again
 - When an admin rejects a doctor, a login attempt returns `403` with `{"status": "rejected", "can_resubmit": true}`. The app shows a button **"إعادة تسجيل البيانات"**.
-- The button opens a form with the registration fields (names, dob, specialization, phone, photo, ID card, certificate, optional clinic link and bio) plus the doctor's **email and password** (to prove who they are). It sends `POST /api/auth/doctor/resubmit` (multipart).
+- The button opens a form with the registration fields (name, birth_date, specialization, contact_links, photo, ID card, certificate, optional prices and bio) plus the doctor's **email and password** (to prove who they are). It sends `POST /api/auth/doctor/resubmit` (multipart).
 - On success the account becomes `pending` again (old files are deleted), and it appears in the admin's pending list for a new review. Only **rejected** doctors can use it (others get `403`).
 
 ## Matches the project chapters
-- **Anonymous patient posts:** a patient post never returns a name or an id of its author (`author: null`, `is_anonymous: true`). The author is only kept inside the database, so the admin can see who wrote it (moderation) and the author can edit or delete it (`is_mine: true` only for them). Doctor posts show the doctor (name, specialization, phone, clinic link, bio, photo).
+- **Anonymous patient posts:** a patient post never returns a name or an id of its author (`author: null`, `is_anonymous: true`). The author is only kept inside the database, so the admin can see who wrote it (moderation) and the author can edit or delete it (`is_mine: true` only for them). Doctor posts show the doctor (name, specialization, contact links, bio, photo).
 - **Admin moderation:** the admin lists all posts with the real author and deletes any of them. (There is no "hide": a post is deleted.)
 - **Active doctors only:** a doctor can use the API only while the account is `active`. If the admin rejects a doctor, or the doctor goes back to `pending`, the old token is refused.
 - **Doctors list for patients:** only approved doctors, with the phone number and clinic link; never the date of birth, status or documents.

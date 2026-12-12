@@ -16,7 +16,7 @@ class PostTest extends TestCase
 
     private function patient(string $first = 'Zzyzx', string $last = 'Quuxford'): User
     {
-        $user = User::factory()->create(['role' => 'patient', 'first_name' => $first, 'last_name' => $last, 'email' => strtolower($first).'@secret.test']);
+        $user = User::factory()->create(['role' => 'patient', 'name' => $first.' '.$last, 'email' => strtolower($first).'@secret.test']);
         Patient::factory()->create(['user_id' => $user->id]);
 
         return $user;
@@ -24,15 +24,13 @@ class PostTest extends TestCase
 
     private function doctor(string $status = 'active'): User
     {
-        $user = User::factory()->create(['role' => 'doctor', 'first_name' => 'Sara', 'last_name' => 'Hassan']);
+        $user = User::factory()->create(['role' => 'doctor', 'name' => 'Sara Hassan']);
         DoctorProfile::create([
             'user_id' => $user->id,
             'specialization' => 'Psychiatry',
-            'dob' => '1985-05-20',
             'id_card_img' => 'x.jpg',
             'certificate_img' => 'y.jpg',
-            'phone' => '01000000000',
-            'clinic_url' => 'https://clinic.example.com',
+            'contact_links' => ['phones' => ['01000000000'], 'clinic_url' => 'https://clinic.example.com'],
             'photo' => 'doctors/photos/a.jpg',
             'bio' => 'استشاري طب نفسي',
             'status' => $status,
@@ -96,10 +94,10 @@ class PostTest extends TestCase
 
         $this->assertSame('doctor', $post['type']);
         $this->assertFalse($post['is_anonymous']);
-        $this->assertSame('Sara', $post['author']['first_name']);
+        $this->assertSame('Sara Hassan', $post['author']['name']);
         $this->assertSame('Psychiatry', $post['author']['specialization']);
-        $this->assertSame('01000000000', $post['author']['phone']);
-        $this->assertSame('https://clinic.example.com', $post['author']['clinic_url']);
+        $this->assertSame(['01000000000'], $post['author']['contact_links']['phones']);
+        $this->assertSame('https://clinic.example.com', $post['author']['contact_links']['clinic_url']);
         $this->assertStringContainsString('doctors/photos/a.jpg', $post['author']['photo_url']);
         $this->assertArrayNotHasKey('email', $post['author']);
     }

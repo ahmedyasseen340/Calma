@@ -2,6 +2,22 @@
 
 Changes made to the backend and the database design, newest first.
 
+## ERD & Schema v4: doctor consultations, calls and payments (database change)
+Two new migrations, written so the existing Supabase data is kept (both have a full `down()`):
+- `2026_12_12_000001_apply_erd_v4_to_existing_tables`
+  - `users`: `first_name` + `last_name` become **`name`**; new **`birth_date`** (copied from the old `patients.dob` / `doctor_profiles.dob`).
+  - `patients`: `dob` removed (now `users.birth_date`).
+  - `doctor_profiles`: `phone` + `clinic_url` become **`contact_links`** json `{"phones": [...], "clinic_url": "..."}`; `dob` removed; `bio` is `TEXT` (still max 300 in the API); new **`call_price`** and **`chat_price`**. `photo` is kept (the screens use it).
+  - `chat_messages`: `audio_path`, `emotion`, `emotion_score` become **`voice_path`** and **`voice_analysis`** json.
+- `2026_12_12_000002_create_consultation_tables`: **`doctor_schedules`**, **`doctor_chats`**, **`doctor_chat_messages`**, **`calls`**, **`payments`**, **`doctor_payouts`**.
+
+API:
+- Register / profile / resubmit use `name`, `birth_date` (older than 16 for patients **and doctors**), `contact_links`, `call_price`, `chat_price`. Answers use the same names (`has_voice`, `voice_analysis`).
+- Doctor working hours (`/api/doctor/schedules`), free slots (`/api/doctors/{id}/slots`), booking and running calls (`/api/calls`), doctor chats with files (`/api/doctor-chats`), payments (`/api/payments`), doctor money (`/api/doctor/payouts`), admin payments, payouts and refunds.
+- Payments go through **Paymob** (card, Vodafone Cash, InstaPay; signed webhook) or a **fake** gateway for the demo (`PAYMENTS_DRIVER`). The doctor's payout is released 2 days after the session.
+- Hourly job `php artisan payments:process` (and `POST /api/internal/payments/process` + `.github/workflows/process-payments.yml`): expires unpaid bookings after 30 minutes, marks missed calls, releases due payouts.
+- Docs: new ERD (light/dark), schema mapping, `schema.sql`, OpenAPI, Postman and `api-endpoints.md`. 138 tests (SQLite and PostgreSQL 16).
+
 ## Server deployment and shared file storage (no database change)
 - **Files in Supabase Storage:** `config/filesystems.php` keeps the disk names `local` (private) and `public`, and switches each one to a Supabase bucket with `PRIVATE_STORAGE=s3` / `PUBLIC_STORAGE=s3`. On a laptop nothing changes. Tests always use folders.
 - **Docker + Render:** `backend/Dockerfile`, `render.yaml` and `docs/deployment.md` (step by step). The server gives the apps a stable `https://` address.
@@ -27,6 +43,7 @@ Changes made to the backend and the database design, newest first.
 - `POST /api/auth/delete-account` (patient or doctor, needs the current password) deletes the account and all its data for good: profile, chat messages and voice recordings, mood logs, completed challenges, posts, and a doctor's ID card, certificate and photo. No database change (uses the existing `ON DELETE CASCADE`).
 
 ## Profile rules, rejected doctors, 3-screen forgot password
+(Names below are the ones before ERD v4: `first_name`/`last_name` are now `name`, `dob` is `birth_date`, `phone`/`clinic_url` are `contact_links`.)
 - **Patient** edits `first_name`, `last_name`, `dob` (still older than 16) and `marital_status`. Email and gender can no longer be edited.
 - **Doctor** edits `first_name`, `last_name`, `phone`, `clinic_url`, `bio` (max 300), `photo` and `specialization`. Email cannot be edited. Changing the specialization sends the doctor back to `pending` (logged out until an admin approves again); any other change stays `active`.
 - **Rejected doctor:** login answers `403` with `status: rejected` and `can_resubmit: true`. New `POST /api/auth/doctor/resubmit` lets the doctor send all the data again; the profile goes back to `pending`.

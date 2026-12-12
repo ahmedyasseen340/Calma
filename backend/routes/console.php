@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Every day: fetch new articles from the RSS feeds. The server must run `php artisan schedule:run` every minute (cron).
 Schedule::command('articles:fetch')->daily();
+
+// Every hour: expire unpaid payments, mark missed calls, release the doctors' payouts that are due.
+Schedule::command('payments:process')->hourly();

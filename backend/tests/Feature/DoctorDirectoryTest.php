@@ -15,12 +15,11 @@ class DoctorDirectoryTest extends TestCase
 
     private function doctor(string $status, string $specialization = 'Psychiatry', string $first = 'Sara'): DoctorProfile
     {
-        $u = User::factory()->create(['role' => 'doctor', 'first_name' => $first, 'last_name' => 'Hassan']);
+        $u = User::factory()->create(['role' => 'doctor', 'name' => $first.' Hassan', 'birth_date' => '1985-05-20']);
 
         return DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => $specialization, 'dob' => '1985-05-20',
-            'id_card_img' => 'private/id.jpg', 'certificate_img' => 'private/cert.jpg',
-            'phone' => '01012345678', 'clinic_url' => 'https://clinic.example.com',
+            'user_id' => $u->id, 'specialization' => $specialization, 'id_card_img' => 'private/id.jpg', 'certificate_img' => 'private/cert.jpg',
+            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => 'https://clinic.example.com'],
             'photo' => 'doctors/photos/p.jpg', 'bio' => 'bio text', 'status' => $status,
         ]);
     }
@@ -41,7 +40,7 @@ class DoctorDirectoryTest extends TestCase
 
         $response = $this->getJson('/api/doctors')->assertOk()->assertJsonCount(1, 'data');
 
-        $this->assertSame('Active', $response->json('data.0.first_name'));
+        $this->assertSame('Active Hassan', $response->json('data.0.name'));
         $this->assertStringNotContainsString('Pending', $response->getContent());
         $this->assertStringNotContainsString('Rejected', $response->getContent());
     }
@@ -54,11 +53,11 @@ class DoctorDirectoryTest extends TestCase
         $response = $this->getJson('/api/doctors')->assertOk();
 
         $doctor = $response->json('data.0');
-        $this->assertSame(['id', 'first_name', 'last_name', 'specialization', 'phone', 'clinic_url', 'bio', 'photo_url'], array_keys($doctor));
-        $this->assertSame('01012345678', $doctor['phone']);
-        $this->assertSame('https://clinic.example.com', $doctor['clinic_url']);
+        $this->assertSame(['id', 'name', 'specialization', 'bio', 'contact_links', 'call_price', 'chat_price', 'photo_url'], array_keys($doctor));
+        $this->assertSame(['01012345678'], $doctor['contact_links']['phones']);
+        $this->assertSame('https://clinic.example.com', $doctor['contact_links']['clinic_url']);
 
-        foreach (['dob', 'status', 'private/id.jpg', 'private/cert.jpg', 'email', '1985'] as $secret) {
+        foreach (['birth_date', 'status', 'private/id.jpg', 'private/cert.jpg', 'email', '1985'] as $secret) {
             $this->assertStringNotContainsString($secret, $response->getContent());
         }
     }
@@ -69,7 +68,7 @@ class DoctorDirectoryTest extends TestCase
         $this->doctor('active', 'Clinical Psychology', 'B');
         $this->asPatient();
 
-        $this->getJson('/api/doctors?specialization=PSYCHIATRY')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.first_name', 'A');
+        $this->getJson('/api/doctors?specialization=PSYCHIATRY')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'A Hassan');
         $this->getJson('/api/doctors')->assertOk()->assertJsonCount(2, 'data');
     }
 

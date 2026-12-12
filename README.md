@@ -14,11 +14,13 @@ Calma is a mental health support platform available as a **mobile app** (patient
 - Daily challenges (breathing, walking, reading)
 - Educational content: articles collected automatically from RSS feeds every day and organized by category (anxiety, sleep, depression), plus calming audio
 - A patient browses the **approved doctors** and contacts them by phone or clinic link
+- **Doctor consultations (ERD v4):** doctors set weekly working hours; patients book **voice or video calls** in free slots and **chat with a doctor** (first 3 messages free, then the doctor's chat price for 7 days); files can be shared in the chat
+- **Payments:** card, Vodafone Cash or InstaPay through **Paymob** (or a fake gateway for the demo); the doctor's money is released **2 days after the session**; the admin sees every payment and can refund
 - Admin dashboard: statistics, review of each doctor's file (ID card and certificate), approve / reject / delete doctors, delete patients, moderate posts
 - **Community awareness space:** approved doctors publish awareness posts and tips; patients read them and share their experiences **anonymously** (no name is ever shown); both can edit or delete their own posts; the admin moderates and can delete any post
-- **Patient profile:** date of birth (must be older than 16), gender, marital status
-- **Doctor profile:** photo, short bio (max 300 characters), specialization, phone and clinic link
-- **Edit my profile:** a patient edits name, date of birth and marital status; a doctor edits name, phone, clinic link, bio, photo and specialization (a new specialization needs the admin's approval again). Email is not editable. Both can change their password
+- **Patient profile:** full name, date of birth (patients and doctors must be older than 16), gender, marital status
+- **Doctor profile:** photo, short bio (max 300 characters), specialization, contact links (up to 3 phones and a clinic link), call price and chat price
+- **Edit my profile:** a patient edits name, date of birth and marital status; a doctor edits name, contact links, prices, bio, photo and specialization (a new specialization needs the admin's approval again). Email is not editable. Both can change their password
 - **Rejected doctors** can register their data again with one button and be reviewed again
 - **Delete my account:** patients and doctors can permanently delete their account and all their data (with the password)
 - Forgot password in 3 screens: email, 6-digit code, new password + confirmation, then back to login
@@ -52,25 +54,30 @@ Calma is a mental health support platform available as a **mobile app** (patient
 
 ## 🗄️ Database
 
-PostgreSQL database hosted on Supabase, 14 tables:
+PostgreSQL database hosted on Supabase, following the supervisor's **ERD & Schema v4** (20 tables):
 
 | Table | Purpose |
 |---|---|
-| `users` | Every account: `first_name`, `last_name`, `email`, `password`, `role` (patient, doctor, admin) |
-| `patients` | Patient data: `dob`, `gender` (male, female), `marital_status` (single, married) |
-| `doctor_profiles` | Doctor data: `specialization`, `dob`, `phone`, `clinic_url`, `photo`, `bio`, ID card, certificate, `status` (pending, active, rejected) |
-| `chat_messages` | Chat with the bot: `message`, `reply`, `is_danger`, and for voice messages `audio_path`, `emotion`, `emotion_score` |
+| `users` | Every account: `name`, `email`, `password`, `birth_date`, `role` (patient, doctor, admin) |
+| `patients` | Patient data: `gender` (male, female), `marital_status` (single, married) |
+| `doctor_profiles` | Doctor data: `specialization`, `contact_links` (json: phones, clinic_url), `photo`, `bio`, `call_price`, `chat_price`, ID card, certificate, `status` (pending, active, rejected) |
+| `chat_messages` | Chat with the bot: `message`, `reply`, `is_danger`, and for voice messages `voice_path` and `voice_analysis` (json: emotion, emotion_score) |
 | `mood_logs` | Mood score 1 to 5, optionally linked to a challenge |
 | `challenges` | Daily challenges (breathing, walking, reading) |
 | `patient_challenges` | Which patient completed which challenge, and when |
 | `categories`, `articles`, `article_category` | Articles and their categories (many-to-many) |
 | `audios` | Calming audio files |
 | `posts` | Community posts written by patients and doctors |
+| `doctor_schedules` | A doctor's weekly working hours, cut into slots (`slot_minutes`) |
+| `doctor_chats`, `doctor_chat_messages` | One chat per patient and doctor (`paid_until`), and its messages and files |
+| `calls` | Voice / video calls booked in a slot (`pending`, `ongoing`, `completed`, `missed`, `cancelled`) |
+| `payments` | What the patient pays for a call or a chat (`card`, `instapay`, `vodafone_cash`; Paymob) |
+| `doctor_payouts` | The doctor's share, `held` and then `released` 2 days after the session |
 | `password_reset_tokens`, `personal_access_tokens` | Laravel tables: reset codes and login tokens |
 
-Relationships: a user has one patient profile or one doctor profile; a patient has many chat messages, mood logs and completed challenges; a user has many posts; an article has many categories.
+Relationships: a user has one patient profile or one doctor profile; a patient has many chat messages, mood logs and completed challenges; a user has many posts; an article has many categories; a patient and a doctor share one chat, which has many messages, calls and payments; a call has at most one payment, and a payment at most one doctor payout.
 
-The full schema is in [`docs/database/schema.sql`](docs/database/schema.sql).
+The full schema is in [`docs/database/schema.sql`](docs/database/schema.sql), and the diagrams are in [`docs/database/`](docs/database/) (`erd_light_mode`, `erd_dark_mode`, `Calma_schema_mapping`).
 
 ## 🔌 API Overview
 
@@ -92,17 +99,25 @@ All paths start with `/api`. Send `Accept: application/json`, and `Authorization
 | Mood | `GET /patient/mood-logs`, `POST /patient/mood-logs` (answer has a `challenge` when the mood is 1 or 2), `GET /patient/mood-logs/report` | Patient |
 | Doctors | `GET /doctors`, `GET /doctors/{id}` (approved doctors only) | Patient |
 | Challenges | `GET /patient/challenges`, `POST /patient/challenges/{id}/complete` | Patient |
+| Doctor schedule & money | `GET`/`POST /doctor/schedules`, `POST`/`DELETE /doctor/schedules/{id}`, `GET /doctor/payouts` | Doctor |
+| Doctor chats | `GET`/`POST /doctor-chats`, `GET`/`POST /doctor-chats/{id}/messages`, `POST /doctor-chats/{id}/pay`, `/close`, `/reopen` | Patient and doctor |
+| Calls | `GET /doctors/{id}/slots?date=`, `GET`/`POST /calls`, `POST /calls/{id}/cancel`, `/start`, `/end` | Patient and doctor |
+| Payments | `GET /payments`, `GET /payments/methods`, `GET /admin/payments`, `POST /admin/payments/{id}/refund`, `GET /admin/payouts` | Patient / Admin |
 | Posts | `GET /posts?type=doctor|patient`, `GET /posts/{id}`, `POST /posts`, `POST /posts/{id}` (edit mine), `DELETE /posts/{id}` (delete mine). **Patient posts are anonymous.** | Patient or doctor |
 
 ### Business rules
-- A patient must be **older than 16 years** at registration and when editing the date of birth.
-- A doctor's bio is **at most 300 characters**. Photo, phone, ID card and certificate are required.
+- Patients and doctors must be **older than 16 years** at registration and when editing the date of birth.
+- A doctor's bio is **at most 300 characters**. Photo, at least one phone (in `contact_links`), ID card and certificate are required.
 - A doctor cannot log in until an admin approves the account, and is refused by the API whenever the account is not `active` (rejected, or pending after changing the specialization).
 - A patient post never reveals its author (`author: null`): the author is stored only for moderation and for editing or deleting their own post.
 - A low mood (1 or 2) returns a random positive challenge.
 - Approved doctors only appear in the patients' doctors list, with phone and clinic link; date of birth, status and documents are never shown.
+- A call can be booked only in a free slot of the doctor's schedule (Cairo time), and an unpaid booking is cancelled after 30 minutes.
+- A patient can cancel a call up to 12 hours before (the money is refunded); the doctor starts a paid call from 10 minutes before.
+- A chat with a doctor has 3 free patient messages; then the patient pays the doctor's chat price for 7 days.
+- The doctor's money for a call is released 2 days after the call ends (for a chat, 2 days after the payment).
 - Users edit only their own data and their own posts.
-- A patient cannot edit email or gender. A doctor cannot edit email, date of birth, ID card, certificate or status.
+- A patient cannot edit email or gender. A doctor cannot edit email, birth date, ID card, certificate or status.
 - A doctor who changes the **specialization** goes back to `pending` and is logged out until an admin approves again. Any other doctor edit keeps the account `active`.
 - A **rejected** doctor can send all the data again (`pending` again, reviewed again).
 - Changing the password requires the current password and logs out the other devices.

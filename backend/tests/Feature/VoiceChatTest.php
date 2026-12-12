@@ -50,13 +50,13 @@ class VoiceChatTest extends TestCase
         $this->post('/api/patient/chat/voice', ['audio' => $this->voice()], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('chat.message', 'أنا حاسس إني تعبان قوي')
-            ->assertJsonPath('chat.emotion', 'sad')
-            ->assertJsonPath('chat.emotion_score', 0.87)
-            ->assertJsonPath('chat.has_audio', true)
-            ->assertJsonMissingPath('chat.audio_path');
+            ->assertJsonPath('chat.voice_analysis.emotion', 'sad')
+            ->assertJsonPath('chat.voice_analysis.emotion_score', 0.87)
+            ->assertJsonPath('chat.has_voice', true)
+            ->assertJsonMissingPath('chat.voice_path');
 
         Http::assertSent(fn ($request) => str_contains($request->url(), '/voice'));
-        Storage::disk('local')->assertExists(ChatMessage::first()->audio_path);
+        Storage::disk('local')->assertExists(ChatMessage::first()->voice_path);
     }
 
     public function test_unknown_emotion_label_is_stored_as_null_and_score_is_clamped(): void
@@ -69,10 +69,10 @@ class VoiceChatTest extends TestCase
 
         $this->post('/api/patient/chat/voice', ['audio' => $this->voice()], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('chat.emotion', null)
+            ->assertJsonPath('chat.voice_analysis.emotion', null)
             ->assertJsonPath('chat.message', '🎤 رسالة صوتية');
 
-        $this->assertEquals(1.0, ChatMessage::first()->emotion_score);
+        $this->assertEquals(1.0, ChatMessage::first()->voice_analysis['emotion_score']);
     }
 
     public function test_recording_is_kept_even_if_the_ai_is_down(): void
@@ -84,7 +84,7 @@ class VoiceChatTest extends TestCase
         $this->post('/api/patient/chat/voice', ['audio' => $this->voice()], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('ai_available', false)
-            ->assertJsonPath('chat.emotion', null);
+            ->assertJsonPath('chat.voice_analysis', null);
 
         $this->assertDatabaseCount('chat_messages', 1);
     }
@@ -96,7 +96,7 @@ class VoiceChatTest extends TestCase
 
         $this->post('/api/patient/chat/voice', ['audio' => $this->voice()], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('chat.emotion', 'neutral');
+            ->assertJsonPath('chat.voice_analysis.emotion', 'neutral');
     }
 
     public function test_only_audio_files_up_to_10mb_are_accepted(): void
@@ -133,7 +133,7 @@ class VoiceChatTest extends TestCase
         config(['chatbot.url' => null]);
         Sanctum::actingAs($this->patientUser());
         $this->postJson('/api/patient/chat', ['message' => 'مرحبا'])
-            ->assertCreated()->assertJsonPath('chat.has_audio', false)->assertJsonPath('chat.emotion', null);
+            ->assertCreated()->assertJsonPath('chat.has_voice', false)->assertJsonPath('chat.voice_analysis', null);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'doctor']));
         $this->post('/api/patient/chat/voice', ['audio' => $this->voice()], ['Accept' => 'application/json'])->assertForbidden();

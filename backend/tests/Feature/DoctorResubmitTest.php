@@ -29,9 +29,8 @@ class DoctorResubmitTest extends TestCase
         Storage::disk('local')->put('doctors/id_cards/old.jpg', 'x');
         Storage::disk('local')->put('doctors/certificates/old.jpg', 'x');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Old', 'dob' => '1985-05-20',
-            'id_card_img' => 'doctors/id_cards/old.jpg', 'certificate_img' => 'doctors/certificates/old.jpg',
-            'phone' => '01012345678', 'photo' => 'doctors/photos/old.jpg', 'status' => $status,
+            'user_id' => $u->id, 'specialization' => 'Old', 'id_card_img' => 'doctors/id_cards/old.jpg', 'certificate_img' => 'doctors/certificates/old.jpg',
+            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => 'doctors/photos/old.jpg', 'status' => $status,
         ]);
 
         return $u;
@@ -41,7 +40,7 @@ class DoctorResubmitTest extends TestCase
     {
         return array_merge([
             'email' => 'doc@example.com', 'password' => 'password',
-            'first_name' => 'Sara', 'last_name' => 'Hassan', 'dob' => '1986-06-21',
+            'name' => 'Sara Hassan', 'birth_date' => '1986-06-21',
             'specialization' => 'Psychiatry', 'phone' => '01099988877',
             'clinic_url' => 'https://clinic.example.com', 'bio' => 'استشاري',
             'photo' => UploadedFile::fake()->image('p.jpg'),
@@ -74,9 +73,9 @@ class DoctorResubmitTest extends TestCase
         $profile = $user->doctorProfile->fresh();
         $this->assertSame('pending', $profile->status);
         $this->assertSame('Psychiatry', $profile->specialization);
-        $this->assertSame('01099988877', $profile->phone);
-        $this->assertSame('1986-06-21', $profile->dob->toDateString());
-        $this->assertSame('Sara', $user->fresh()->first_name);
+        $this->assertSame(['phones' => ['01099988877'], 'clinic_url' => 'https://clinic.example.com'], $profile->contact_links);
+        $this->assertSame('1986-06-21', $user->fresh()->birth_date->toDateString());
+        $this->assertSame('Sara Hassan', $user->fresh()->name);
 
         // new files are stored, the rejected ones are deleted
         Storage::disk('public')->assertExists($profile->photo);
@@ -136,7 +135,7 @@ class DoctorResubmitTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('id_card_img');
 
         $this->send(['bio' => str_repeat('ب', 301)])->assertUnprocessable()->assertJsonValidationErrors('bio');
-        $this->send(['phone' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->send(['phone' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('contact_links.phones.0');
 
         $this->assertSame('rejected', $user->doctorProfile->fresh()->status);
     }

@@ -31,7 +31,7 @@ class AccountDeletionTest extends TestCase
         $patient = Patient::factory()->create(['user_id' => $user->id]);
 
         Storage::disk('local')->put("chat-audio/{$email}.m4a", 'sound');
-        ChatMessage::create(['patient_id' => $patient->id, 'message' => 'hi', 'reply' => 'hello', 'audio_path' => "chat-audio/{$email}.m4a"]);
+        ChatMessage::create(['patient_id' => $patient->id, 'message' => 'hi', 'reply' => 'hello', 'voice_path' => "chat-audio/{$email}.m4a"]);
         ChatMessage::create(['patient_id' => $patient->id, 'message' => 'text only', 'reply' => 'ok']);
         MoodLog::create(['patient_id' => $patient->id, 'mood_score' => 3, 'logged_at' => now()]);
         $challenge = Challenge::create(['text' => 'تنفس', 'type' => 'breathing']);
@@ -48,9 +48,8 @@ class AccountDeletionTest extends TestCase
         Storage::disk('local')->put('doctors/id_cards/i.jpg', 'x');
         Storage::disk('local')->put('doctors/certificates/c.jpg', 'x');
         DoctorProfile::create([
-            'user_id' => $user->id, 'specialization' => 'Psychiatry', 'dob' => '1985-05-20',
-            'id_card_img' => 'doctors/id_cards/i.jpg', 'certificate_img' => 'doctors/certificates/c.jpg',
-            'phone' => '01012345678', 'photo' => 'doctors/photos/p.jpg', 'status' => 'active',
+            'user_id' => $user->id, 'specialization' => 'Psychiatry', 'id_card_img' => 'doctors/id_cards/i.jpg', 'certificate_img' => 'doctors/certificates/c.jpg',
+            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => 'doctors/photos/p.jpg', 'status' => 'active',
         ]);
         Post::create(['user_id' => $user->id, 'content' => 'نصيحة']);
 
@@ -94,9 +93,9 @@ class AccountDeletionTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'pat@example.com', 'password' => 'password'])->assertUnprocessable();
 
         $this->postJson('/api/auth/register', [
-            'first_name' => 'New', 'last_name' => 'Start', 'email' => 'pat@example.com',
+            'name' => 'New Start', 'email' => 'pat@example.com',
             'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'patient',
-            'dob' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
+            'birth_date' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
         ])->assertCreated();
     }
 

@@ -23,20 +23,19 @@ class ProfileTest extends TestCase
 
     private function patient(array $user = []): User
     {
-        $u = User::factory()->create(array_merge(['role' => 'patient'], $user));
-        Patient::factory()->create(['user_id' => $u->id, 'dob' => '1995-03-10', 'gender' => 'male', 'marital_status' => 'single']);
+        $u = User::factory()->create(array_merge(['role' => 'patient', 'birth_date' => '1995-03-10'], $user));
+        Patient::factory()->create(['user_id' => $u->id, 'gender' => 'male', 'marital_status' => 'single']);
 
         return $u;
     }
 
     private function doctor(): User
     {
-        $u = User::factory()->create(['role' => 'doctor']);
+        $u = User::factory()->create(['role' => 'doctor', 'birth_date' => '1985-05-20']);
         Storage::disk('public')->put('doctors/photos/old.jpg', 'x');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'dob' => '1985-05-20',
-            'id_card_img' => 'id.jpg', 'certificate_img' => 'cert.jpg',
-            'phone' => '01012345678', 'clinic_url' => 'https://clinic.example.com',
+            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'id_card_img' => 'id.jpg', 'certificate_img' => 'cert.jpg',
+            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => 'https://clinic.example.com'],
             'photo' => 'doctors/photos/old.jpg', 'bio' => 'old bio', 'status' => 'active',
         ]);
 
@@ -50,13 +49,13 @@ class ProfileTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->postJson('/api/patient/profile', [
-            'first_name' => 'Omar', 'last_name' => 'Hassan', 'dob' => '2001-01-01', 'marital_status' => 'married',
+            'name' => 'Omar Hassan', 'birth_date' => '2001-01-01', 'marital_status' => 'married',
         ])->assertOk()
-          ->assertJsonPath('user.first_name', 'Omar')
-          ->assertJsonPath('user.last_name', 'Hassan')
-          ->assertJsonPath('user.patient.marital_status', 'married');
+            ->assertJsonPath('user.name', 'Omar Hassan')
+            ->assertJsonPath('user.birth_date', '2001-01-01')
+            ->assertJsonPath('user.patient.marital_status', 'married');
 
-        $this->assertSame('2001-01-01', $user->patient->fresh()->dob->toDateString());
+        $this->assertSame('2001-01-01', $user->fresh()->birth_date->toDateString());
     }
 
     public function test_patient_can_send_only_the_fields_that_changed(): void
@@ -67,7 +66,7 @@ class ProfileTest extends TestCase
         $this->postJson('/api/patient/profile', ['marital_status' => 'married'])
             ->assertOk()
             ->assertJsonPath('user.patient.marital_status', 'married')
-            ->assertJsonPath('user.first_name', $user->first_name)
+            ->assertJsonPath('user.name', $user->name)
             ->assertJsonPath('user.patient.gender', 'male');
     }
 
@@ -75,11 +74,11 @@ class ProfileTest extends TestCase
     {
         Sanctum::actingAs($this->patient());
 
-        $this->postJson('/api/patient/profile', ['dob' => now()->subYears(16)->toDateString()])
-            ->assertUnprocessable()->assertJsonValidationErrors('dob');
-        $this->postJson('/api/patient/profile', ['dob' => now()->subYears(10)->toDateString()])
-            ->assertUnprocessable()->assertJsonValidationErrors('dob');
-        $this->postJson('/api/patient/profile', ['dob' => now()->subYears(16)->subDay()->toDateString()])
+        $this->postJson('/api/patient/profile', ['birth_date' => now()->subYears(16)->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors('birth_date');
+        $this->postJson('/api/patient/profile', ['birth_date' => now()->subYears(10)->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors('birth_date');
+        $this->postJson('/api/patient/profile', ['birth_date' => now()->subYears(16)->subDay()->toDateString()])
             ->assertOk();
     }
 
@@ -89,13 +88,13 @@ class ProfileTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->postJson('/api/patient/profile', [
-            'email' => 'other@example.com', 'gender' => 'female', 'role' => 'admin', 'first_name' => 'Same',
+            'email' => 'other@example.com', 'gender' => 'female', 'role' => 'admin', 'name' => 'Same',
         ])->assertOk();
 
         $this->assertSame('me@example.com', $user->fresh()->email);
         $this->assertSame('male', $user->patient->fresh()->gender);
         $this->assertSame('patient', $user->fresh()->role);
-        $this->assertSame('Same', $user->fresh()->first_name);
+        $this->assertSame('Same', $user->fresh()->name);
     }
 
     public function test_patient_values_are_validated(): void
@@ -104,8 +103,8 @@ class ProfileTest extends TestCase
 
         $this->postJson('/api/patient/profile', ['marital_status' => 'divorced'])
             ->assertUnprocessable()->assertJsonValidationErrors('marital_status');
-        $this->postJson('/api/patient/profile', ['first_name' => ''])
-            ->assertUnprocessable()->assertJsonValidationErrors('first_name');
+        $this->postJson('/api/patient/profile', ['name' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
     }
 
     // ================================================================== doctor
@@ -115,15 +114,17 @@ class ProfileTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->postJson('/api/doctor/profile', [
-            'first_name' => 'Sara', 'last_name' => 'Hassan', 'phone' => '+201099988877',
-            'clinic_url' => 'https://new-clinic.example.com', 'bio' => 'استشاري طب نفسي',
+            'name' => 'Sara Hassan', 'contact_links' => ['phones' => ['+201099988877', '01011112222'], 'clinic_url' => 'https://new-clinic.example.com'],
+            'bio' => 'استشاري طب نفسي', 'call_price' => 350, 'chat_price' => 120,
         ])->assertOk()
-          ->assertJsonPath('requires_approval', false)
-          ->assertJsonPath('user.first_name', 'Sara')
-          ->assertJsonPath('user.doctor_profile.phone', '+201099988877')
-          ->assertJsonPath('user.doctor_profile.clinic_url', 'https://new-clinic.example.com')
-          ->assertJsonPath('user.doctor_profile.bio', 'استشاري طب نفسي')
-          ->assertJsonPath('user.doctor_profile.status', 'active');   // stays active
+            ->assertJsonPath('requires_approval', false)
+            ->assertJsonPath('user.name', 'Sara Hassan')
+            ->assertJsonPath('user.doctor_profile.contact_links.phones', ['+201099988877', '01011112222'])
+            ->assertJsonPath('user.doctor_profile.contact_links.clinic_url', 'https://new-clinic.example.com')
+            ->assertJsonPath('user.doctor_profile.call_price', '350.00')
+            ->assertJsonPath('user.doctor_profile.chat_price', '120.00')
+            ->assertJsonPath('user.doctor_profile.bio', 'استشاري طب نفسي')
+            ->assertJsonPath('user.doctor_profile.status', 'active');   // stays active
     }
 
     public function test_doctor_can_clear_the_clinic_link_and_the_bio(): void
@@ -133,7 +134,8 @@ class ProfileTest extends TestCase
 
         $this->postJson('/api/doctor/profile', ['clinic_url' => null, 'bio' => null])->assertOk();
 
-        $this->assertNull($user->doctorProfile->fresh()->clinic_url);
+        $this->assertNull($user->doctorProfile->fresh()->contact_links['clinic_url']);
+        $this->assertSame(['01012345678'], $user->doctorProfile->fresh()->contact_links['phones']); // phones untouched
         $this->assertNull($user->doctorProfile->fresh()->bio);
     }
 
@@ -145,9 +147,13 @@ class ProfileTest extends TestCase
         $this->postJson('/api/doctor/profile', ['bio' => str_repeat('ب', 301)])
             ->assertUnprocessable()->assertJsonValidationErrors('bio');
         $this->postJson('/api/doctor/profile', ['phone' => 'abc'])
-            ->assertUnprocessable()->assertJsonValidationErrors('phone');
+            ->assertUnprocessable()->assertJsonValidationErrors('contact_links.phones.0');
         $this->postJson('/api/doctor/profile', ['clinic_url' => 'not a link'])
-            ->assertUnprocessable()->assertJsonValidationErrors('clinic_url');
+            ->assertUnprocessable()->assertJsonValidationErrors('contact_links.clinic_url');
+        $this->postJson('/api/doctor/profile', ['contact_links' => ['phones' => []]])
+            ->assertUnprocessable()->assertJsonValidationErrors('contact_links.phones');
+        $this->postJson('/api/doctor/profile', ['call_price' => -1])
+            ->assertUnprocessable()->assertJsonValidationErrors('call_price');
     }
 
     public function test_new_photo_replaces_the_old_one_and_stays_active(): void
@@ -168,18 +174,18 @@ class ProfileTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('photo');
     }
 
-    public function test_doctor_cannot_change_email_dob_status_or_role(): void
+    public function test_doctor_cannot_change_email_birth_date_status_or_role(): void
     {
         $user = $this->doctor();
         Sanctum::actingAs($user);
 
         $this->postJson('/api/doctor/profile', [
-            'email' => 'hacker@example.com', 'dob' => '1990-01-01', 'status' => 'rejected', 'role' => 'admin', 'bio' => 'ok',
+            'email' => 'hacker@example.com', 'birth_date' => '1990-01-01', 'status' => 'rejected', 'role' => 'admin', 'bio' => 'ok',
         ])->assertOk()->assertJsonPath('requires_approval', false);
 
         $profile = $user->doctorProfile->fresh();
         $this->assertNotSame('hacker@example.com', $user->fresh()->email);
-        $this->assertSame('1985-05-20', $profile->dob->toDateString());
+        $this->assertSame('1985-05-20', $user->fresh()->birth_date->toDateString());
         $this->assertSame('active', $profile->status);
         $this->assertSame('doctor', $user->fresh()->role);
     }
@@ -222,19 +228,19 @@ class ProfileTest extends TestCase
     public function test_each_role_can_only_use_its_own_profile_endpoint(): void
     {
         Sanctum::actingAs($this->doctor());
-        $this->postJson('/api/patient/profile', ['first_name' => 'X'])->assertForbidden();
+        $this->postJson('/api/patient/profile', ['name' => 'X'])->assertForbidden();
 
         Sanctum::actingAs($this->patient());
-        $this->postJson('/api/doctor/profile', ['first_name' => 'X'])->assertForbidden();
+        $this->postJson('/api/doctor/profile', ['name' => 'X'])->assertForbidden();
 
         Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
-        $this->postJson('/api/patient/profile', ['first_name' => 'X'])->assertForbidden();
+        $this->postJson('/api/patient/profile', ['name' => 'X'])->assertForbidden();
     }
 
     public function test_guest_gets_401(): void
     {
-        $this->postJson('/api/patient/profile', ['first_name' => 'X'])->assertUnauthorized();
-        $this->postJson('/api/doctor/profile', ['first_name' => 'X'])->assertUnauthorized();
+        $this->postJson('/api/patient/profile', ['name' => 'X'])->assertUnauthorized();
+        $this->postJson('/api/doctor/profile', ['name' => 'X'])->assertUnauthorized();
         $this->postJson('/api/auth/change-password', [])->assertUnauthorized();
     }
 

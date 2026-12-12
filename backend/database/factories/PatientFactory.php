@@ -15,7 +15,6 @@ class PatientFactory extends Factory
     {
         return [
             'user_id' => User::factory(['role' => 'patient']),
-            'dob' => fake()->dateTimeBetween('-60 years', '-20 years')->format('Y-m-d'),
             'gender' => fake()->randomElement(Patient::GENDERS),
             'marital_status' => fake()->randomElement(Patient::MARITAL_STATUSES),
         ];

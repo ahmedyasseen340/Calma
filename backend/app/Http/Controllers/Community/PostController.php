@@ -17,8 +17,8 @@ use Illuminate\Http\Request;
 class PostController extends Controller
 {
     private const WITH_AUTHOR = [
-        'user:id,first_name,last_name,role',
-        'user.doctorProfile:id,user_id,specialization,phone,clinic_url,photo,bio',
+        'user:id,name,role',
+        'user.doctorProfile:id,user_id,specialization,contact_links,photo,bio',
     ];
 
     // GET /api/posts?type=doctor|patient : newest first, paginated
@@ -97,11 +97,10 @@ class PostController extends Controller
             'created_at' => $post->created_at,
             // patient posts: null, always
             'author' => $isDoctor && $profile ? [
-                'first_name' => $author->first_name,
-                'last_name' => $author->last_name,
+                'doctor_id' => $profile->id,
+                'name' => $author->name,
                 'specialization' => $profile->specialization,
-                'phone' => $profile->phone,
-                'clinic_url' => $profile->clinic_url,
+                'contact_links' => $profile->contactLinks(),
                 'bio' => $profile->bio,
                 'photo_url' => $profile->photo_url,
             ] : null,

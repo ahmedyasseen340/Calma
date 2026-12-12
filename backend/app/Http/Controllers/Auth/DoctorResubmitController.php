@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\DoctorProfile;
 use App\Models\User;
+use App\Support\ContactLinks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,20 +46,24 @@ class DoctorResubmitController extends Controller
         );
 
         // 2) the new data: same fields as the registration
+        $request->merge(['contact_links' => ContactLinks::fromRequest($request)]);
+        $oldestAllowedBirthDate = now()->subYears(User::MIN_AGE)->toDateString();
+
         $data = $request->validate([
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'dob' => ['required', 'date', 'after:1900-01-01', 'before:today'],
+            'name' => ['required', 'string', 'max:255'],
+            'birth_date' => ['required', 'date', 'after:1900-01-01', 'before:'.$oldestAllowedBirthDate],
             'specialization' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'regex:/^\+?[0-9]{8,15}$/'],
-            'clinic_url' => ['nullable', 'url', 'max:255'],
             'bio' => ['nullable', 'string', 'max:'.DoctorProfile::BIO_MAX_LENGTH],
+            'call_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'chat_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'photo' => ['required', 'image', 'max:4096'],
             'id_card_img' => ['required', 'image', 'max:4096'],
             'certificate_img' => ['required', 'image', 'max:4096'],
+            ...ContactLinks::rules(required: true),
         ], [
-            'phone.regex' => 'رقم التليفون لازم يكون أرقام بس (8 لـ 15 رقم)، ويقدر يبدأ بـ +.',
+            ...ContactLinks::messages(),
             'bio.max' => 'البايو لازم ميزيدش عن '.DoctorProfile::BIO_MAX_LENGTH.' حرف.',
+            'birth_date.before' => 'لازم السن يكون أكبر من '.User::MIN_AGE.' سنة.',
         ]);
 
         $old = [
@@ -67,14 +72,14 @@ class DoctorResubmitController extends Controller
         ];
 
         DB::transaction(function () use ($request, $user, $profile, $data) {
-            $user->update(['first_name' => $data['first_name'], 'last_name' => $data['last_name']]);
+            $user->update(['name' => $data['name'], 'birth_date' => $data['birth_date']]);
 
             $profile->update([
                 'specialization' => $data['specialization'],
-                'dob' => $data['dob'],
-                'phone' => $data['phone'],
-                'clinic_url' => $data['clinic_url'] ?? null,
                 'bio' => $data['bio'] ?? null,
+                'contact_links' => ContactLinks::clean($data['contact_links']),
+                'call_price' => $data['call_price'] ?? $profile->call_price,
+                'chat_price' => $data['chat_price'] ?? $profile->chat_price,
                 'photo' => $request->file('photo')->store('doctors/photos', 'public'),
                 'id_card_img' => $request->file('id_card_img')->store('doctors/id_cards'),
                 'certificate_img' => $request->file('certificate_img')->store('doctors/certificates'),
