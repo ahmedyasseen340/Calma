@@ -1,0 +1,27 @@
+# Every hour: ends unpaid bookings after 30 minutes, marks missed calls and releases doctor payouts
+# that are 2 days old (the free Render plan has no cron).
+# It does nothing until the two secrets exist: GitHub > Settings > Secrets and variables > Actions.
+#   API_URL               = https://calma-api.onrender.com        (no slash at the end)
+#   PAYMENTS_CRON_TOKEN   = the same secret that is set on the server
+name: Process payments hourly
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the API
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          TOKEN: ${{ secrets.PAYMENTS_CRON_TOKEN }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$TOKEN" ]; then
+            echo "API_URL / PAYMENTS_CRON_TOKEN are not set: nothing to do."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 180 --retry 2 --retry-delay 20 --retry-all-errors \
+            -X POST -H "X-Cron-Token: $TOKEN" "$API_URL/api/internal/payments/process"

@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Patient;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -14,13 +12,12 @@ class RegistrationTest extends TestCase
     private function patientPayload(array $override = []): array
     {
         return array_merge([
-            'first_name' => 'Ahmed',
-            'last_name' => 'Ali',
+            'first_name' => 'Ahmed', 'last_name' => 'Ali',
             'email' => 'ahmed@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'patient',
-            'dob' => now()->subYears(25)->toDateString(),
+            'birth_date' => now()->subYears(25)->toDateString(),
             'gender' => 'male',
             'marital_status' => 'single',
         ], $override);
@@ -32,7 +29,9 @@ class RegistrationTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('user.patient.gender', 'male')
             ->assertJsonPath('user.patient.marital_status', 'single')
-            ->assertJsonPath('user.patient.age', 25)
+            ->assertJsonPath('user.age', 25)
+            ->assertJsonPath('user.name', 'Ahmed Ali')
+            ->assertJsonPath('user.birth_date', now()->subYears(25)->toDateString())
             ->assertJsonStructure(['token']);
 
         $this->assertDatabaseCount('patients', 1);
@@ -41,15 +40,15 @@ class RegistrationTest extends TestCase
     public function test_patient_must_be_older_than_16(): void
     {
         // 15 years old
-        $this->postJson('/api/auth/register', $this->patientPayload(['dob' => now()->subYears(15)->toDateString()]))
-            ->assertUnprocessable()->assertJsonValidationErrors('dob');
+        $this->postJson('/api/auth/register', $this->patientPayload(['birth_date' => now()->subYears(15)->toDateString()]))
+            ->assertUnprocessable()->assertJsonValidationErrors('birth_date');
 
         // exactly 16 today: not older than 16 yet
-        $this->postJson('/api/auth/register', $this->patientPayload(['dob' => now()->subYears(16)->toDateString()]))
-            ->assertUnprocessable()->assertJsonValidationErrors('dob');
+        $this->postJson('/api/auth/register', $this->patientPayload(['birth_date' => now()->subYears(16)->toDateString()]))
+            ->assertUnprocessable()->assertJsonValidationErrors('birth_date');
 
         // 16 years and 1 day: older than 16
-        $this->postJson('/api/auth/register', $this->patientPayload(['dob' => now()->subYears(16)->subDay()->toDateString()]))
+        $this->postJson('/api/auth/register', $this->patientPayload(['birth_date' => now()->subYears(16)->subDay()->toDateString()]))
             ->assertCreated();
 
         $this->assertDatabaseCount('patients', 1);
@@ -67,12 +66,12 @@ class RegistrationTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['gender', 'marital_status']);
     }
 
-    public function test_dob_is_required_for_patients(): void
+    public function test_birth_date_is_required(): void
     {
         $payload = $this->patientPayload();
-        unset($payload['dob']);
+        unset($payload['birth_date']);
 
         $this->postJson('/api/auth/register', $payload)
-            ->assertUnprocessable()->assertJsonValidationErrors('dob');
+            ->assertUnprocessable()->assertJsonValidationErrors('birth_date');
     }
 }

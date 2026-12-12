@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Psych Support API",
-    "version": "1.0.0",
-    "description": "Laravel backend for the psychological support platform.\n\nSend `Accept: application/json` and `Authorization: Bearer <token>` on every request. Validation errors return 422 with an `errors` object."
+    "title": "Calma API",
+    "version": "5.0.0",
+    "description": "Laravel backend for the psychological support platform.\n\nSend `Accept: application/json` and `Authorization: Bearer <token>` on every request. Validation errors return 422 with an `errors` object.\n\nSchema: built from the Figma screens (on top of the supervisor ERD & Schema v4)."
   },
   "servers": [
     {
@@ -31,8 +31,22 @@
           "last_name": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "description": "first_name + last_name (read only)"
+          },
           "email": {
             "type": "string"
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "age": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Calculated from birth_date"
           },
           "role": {
             "type": "string",
@@ -64,11 +78,46 @@
             "type": "integer"
           },
           "specialization": {
-            "type": "string"
-          },
-          "dob": {
             "type": "string",
-            "format": "date"
+            "enum": [
+              "General Psychiatry",
+              "Depression & Mood Disorders",
+              "Anxiety & Panic Disorders",
+              "Child & Adolescent Psychiatry",
+              "Addiction Psychiatry",
+              "Geriatric Psychiatry"
+            ],
+            "description": "Choose your specialty"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "clinic_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "photo_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Public URL of the profile picture"
+          },
+          "call_price": {
+            "type": "string",
+            "nullable": true,
+            "example": "300.00",
+            "description": "1-hour voice call"
+          },
+          "chat_price": {
+            "type": "string",
+            "nullable": true,
+            "example": "100.00",
+            "description": "One month of chat"
           },
           "status": {
             "type": "string",
@@ -78,25 +127,14 @@
               "rejected"
             ]
           },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Request date"
+          },
           "user": {
             "$ref": "#/components/schemas/User"
-          },
-          "phone": {
-            "type": "string"
-          },
-          "clinic_url": {
-            "type": "string",
-            "nullable": true
-          },
-          "photo_url": {
-            "type": "string",
-            "nullable": true,
-            "description": "Public URL of the profile picture"
-          },
-          "bio": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 300
           }
         }
       },
@@ -124,28 +162,27 @@
             "type": "string",
             "format": "date-time"
           },
-          "has_audio": {
-            "type": "boolean",
-            "description": "true for voice messages"
+          "has_voice": {
+            "type": "boolean"
           },
-          "emotion": {
-            "type": "string",
+          "voice_analysis": {
+            "type": "object",
             "nullable": true,
-            "enum": [
-              "happy",
-              "sad",
-              "angry",
-              "anxious",
-              "neutral"
-            ],
-            "description": "Detected from the tone of voice (voice messages only). An estimate, not a diagnosis."
-          },
-          "emotion_score": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 1,
-            "description": "Model confidence"
+            "properties": {
+              "emotion": {
+                "type": "string",
+                "enum": [
+                  "happy",
+                  "sad",
+                  "angry",
+                  "anxious",
+                  "neutral"
+                ]
+              },
+              "emotion_score": {
+                "type": "number"
+              }
+            }
           }
         }
       },
@@ -260,14 +297,10 @@
           "user_id": {
             "type": "integer"
           },
-          "dob": {
-            "type": "string",
-            "format": "date"
-          },
           "age": {
             "type": "integer",
             "readOnly": true,
-            "description": "Calculated from dob"
+            "description": "Calculated from users.birth_date"
           },
           "gender": {
             "type": "string",
@@ -318,31 +351,26 @@
             "type": "object",
             "description": "null for patient posts (anonymous). For a doctor post:",
             "properties": {
-              "first_name": {
-                "type": "string"
+              "doctor_id": {
+                "type": "integer"
               },
-              "last_name": {
+              "name": {
                 "type": "string"
               },
               "specialization": {
                 "type": "string"
-              },
-              "phone": {
-                "type": "string"
-              },
-              "clinic_url": {
-                "type": "string",
-                "nullable": true
-              },
-              "bio": {
-                "type": "string",
-                "nullable": true
               },
               "photo_url": {
                 "type": "string",
                 "nullable": true
               }
             }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Set when the author edits the post"
           }
         }
       },
@@ -352,23 +380,29 @@
           "id": {
             "type": "integer"
           },
-          "first_name": {
-            "type": "string"
-          },
-          "last_name": {
+          "name": {
             "type": "string"
           },
           "specialization": {
             "type": "string"
           },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
           "phone": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "clinic_url": {
             "type": "string",
             "nullable": true
           },
-          "bio": {
+          "call_price": {
+            "type": "string",
+            "nullable": true
+          },
+          "chat_price": {
             "type": "string",
             "nullable": true
           },
@@ -377,6 +411,426 @@
             "nullable": true
           }
         }
+      },
+      "Slot": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, send it back as scheduled_at"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "local_time": {
+            "type": "string",
+            "example": "16:30",
+            "description": "Egypt time"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "enum": [
+              30,
+              60
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "call_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "chat_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "call",
+              "chat"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "example": "300.00"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "card",
+              "wallet",
+              "fawry"
+            ],
+            "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+          },
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "paymob",
+              "stripe"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded"
+            ]
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DoctorChat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "trial",
+              "trial_ended",
+              "subscribed",
+              "expired"
+            ]
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "trial_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trial_seconds_left": {
+            "type": "integer"
+          },
+          "paid_until": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Renews on"
+          },
+          "is_paid": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doctor": {
+            "$ref": "#/components/schemas/DoctorCard"
+          },
+          "patient": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "last_message": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DoctorChatMessage"
+              }
+            ]
+          },
+          "unread_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "DoctorChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "chat_id": {
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "doctor"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "has_file": {
+            "type": "boolean"
+          },
+          "is_read": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Call": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "chat_id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "voice"
+            ]
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "enum": [
+              30,
+              60
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "upcoming",
+              "ongoing",
+              "completed",
+              "missed",
+              "cancelled"
+            ],
+            "description": "pending = waiting for payment, upcoming = paid"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "talked_minutes": {
+            "type": "integer",
+            "nullable": true
+          },
+          "doctor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "specialization": {
+                "type": "string"
+              },
+              "photo_url": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "patient": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "payment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "wallet",
+                  "fawry"
+                ],
+                "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+              },
+              "status": {
+                "type": "string"
+              },
+              "paid_at": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "DoctorPayout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "payment_id": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "2 days after the session"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "released",
+              "cancelled"
+            ]
+          },
+          "released_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "call_60",
+              "call_30"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "1h Voice Call"
+          },
+          "price": {
+            "type": "number",
+            "nullable": true
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "month"
+            ],
+            "description": "chat only"
+          },
+          "minutes": {
+            "type": "integer",
+            "description": "calls only"
+          }
+        }
+      },
+      "AvailabilityDay": {
+        "type": "object",
+        "properties": {
+          "day_of_week": {
+            "type": "string",
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "start_time": {
+            "type": "string",
+            "nullable": true,
+            "example": "16:00"
+          },
+          "end_time": {
+            "type": "string",
+            "nullable": true,
+            "example": "21:00"
+          }
+        }
+      },
+      "DoctorDetails": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DoctorCard"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "free_trial_days": {
+                "type": "integer",
+                "example": 2,
+                "description": "2-day free chatting trial"
+              },
+              "plans": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              },
+              "availability": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AvailabilityDay"
+                }
+              }
+            }
+          }
+        ]
       }
     }
   },
@@ -419,19 +873,32 @@
             "description": "Validation error"
           }
         },
-        "description": "Patients send JSON (dob must be older than 16 years, plus gender and marital_status). Doctors send multipart/form-data with dob, phone, photo, the ID card and certificate images; clinic_url and bio (max 300 characters) are optional.",
+        "description": "Patients send JSON (birth_date must be older than 16 years, plus gender and marital_status). Doctors send multipart/form-data with the six steps of Doctor Registration: name and birth date, specialty, clinic phone and website, About, national ID front and back, certificate (image or PDF), profile photo, the weekly availability and the two prices. The doctor account waits for admin approval (no token).",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "first_name",
+                  "last_name",
+                  "email",
+                  "password",
+                  "password_confirmation",
+                  "role",
+                  "birth_date",
+                  "gender",
+                  "marital_status"
+                ],
                 "properties": {
                   "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "email": {
                     "type": "string",
@@ -450,10 +917,10 @@
                       "patient"
                     ]
                   },
-                  "dob": {
+                  "birth_date": {
                     "type": "string",
                     "format": "date",
-                    "description": "Must be more than 16 years ago"
+                    "description": "Older than 16 years"
                   },
                   "gender": {
                     "type": "string",
@@ -469,27 +936,16 @@
                       "married"
                     ]
                   }
-                },
-                "required": [
-                  "first_name",
-                  "last_name",
-                  "email",
-                  "password",
-                  "password_confirmation",
-                  "role",
-                  "dob",
-                  "gender",
-                  "marital_status"
-                ]
+                }
               },
               "example": {
                 "first_name": "Ahmed",
-                "last_name": "Patient",
+                "last_name": "Ali",
                 "email": "a@a.com",
                 "password": "password123",
                 "password_confirmation": "password123",
                 "role": "patient",
-                "dob": "2000-05-20",
+                "birth_date": "2000-05-20",
                 "gender": "male",
                 "marital_status": "single"
               }
@@ -504,25 +960,33 @@
                   "password",
                   "password_confirmation",
                   "role",
+                  "birth_date",
                   "specialization",
-                  "dob",
-                  "id_card_img",
-                  "certificate_img",
                   "phone",
-                  "photo"
+                  "national_id_front",
+                  "national_id_back",
+                  "certificate_img",
+                  "photo",
+                  "availability",
+                  "call_price",
+                  "chat_price"
                 ],
                 "properties": {
                   "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "email": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "email"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 8
                   },
                   "password_confirmation": {
                     "type": "string"
@@ -533,42 +997,105 @@
                       "doctor"
                     ]
                   },
-                  "specialization": {
-                    "type": "string"
-                  },
-                  "dob": {
+                  "birth_date": {
                     "type": "string",
-                    "format": "date"
+                    "format": "date",
+                    "description": "Older than 16 years"
                   },
-                  "id_card_img": {
+                  "specialization": {
+                    "type": "string",
+                    "enum": [
+                      "General Psychiatry",
+                      "Depression & Mood Disorders",
+                      "Anxiety & Panic Disorders",
+                      "Child & Adolescent Psychiatry",
+                      "Addiction Psychiatry",
+                      "Geriatric Psychiatry"
+                    ],
+                    "description": "Choose your specialty"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "pattern": "^\\+?[0-9]{8,15}$",
+                    "example": "01012345678",
+                    "description": "Clinic phone"
+                  },
+                  "clinic_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "nullable": true,
+                    "description": "Clinic website (optional)"
+                  },
+                  "bio": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "nullable": true,
+                    "description": "About, max 300 characters"
+                  },
+                  "national_id_front": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "national_id_back": {
                     "type": "string",
                     "format": "binary"
                   },
                   "certificate_img": {
                     "type": "string",
-                    "format": "binary"
-                  },
-                  "phone": {
-                    "type": "string",
-                    "pattern": "^\\+?[0-9]{8,15}$",
-                    "description": "8 to 15 digits, may start with +"
-                  },
-                  "clinic_url": {
-                    "type": "string",
-                    "format": "uri",
-                    "description": "Optional link to the clinic"
+                    "format": "binary",
+                    "description": "Image or PDF, max 4 MB"
                   },
                   "photo": {
                     "type": "string",
                     "format": "binary",
                     "description": "Profile picture (image, max 4 MB)"
                   },
-                  "bio": {
-                    "type": "string",
-                    "maxLength": 300,
-                    "description": "Optional, max 300 characters"
+                  "availability": {
+                    "type": "array",
+                    "maxItems": 7,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "day_of_week",
+                        "start_time",
+                        "end_time"
+                      ],
+                      "properties": {
+                        "day_of_week": {
+                          "type": "string",
+                          "enum": [
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat",
+                            "sun"
+                          ]
+                        },
+                        "start_time": {
+                          "type": "string",
+                          "example": "16:00",
+                          "description": "Egypt time, HH:MM"
+                        },
+                        "end_time": {
+                          "type": "string",
+                          "example": "21:00"
+                        }
+                      }
+                    },
+                    "description": "One time range per day. A day that is not sent is Unavailable. Calls start every 30 minutes inside the range."
+                  },
+                  "call_price": {
+                    "type": "number",
+                    "description": "EGP for a 1-hour voice call (the 30-minute call costs half)"
+                  },
+                  "chat_price": {
+                    "type": "number",
+                    "description": "EGP for one month of chat"
                   }
-                }
+                },
+                "description": "In form-data send availability as availability[0][day_of_week]=mon, availability[0][start_time]=16:00, ..."
               }
             }
           }
@@ -742,34 +1269,57 @@
         "tags": [
           "Admin"
         ],
-        "summary": "List doctor profiles",
+        "summary": "Doctor Registration Requests (with the three counters)",
         "responses": {
           "200": {
             "description": "Paginated doctors",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "current_page": {
-                      "type": "integer"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/DoctorProfile"
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DoctorProfile"
+                          }
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        }
                       }
                     },
-                    "per_page": {
-                      "type": "integer"
-                    },
-                    "total": {
-                      "type": "integer"
-                    },
-                    "last_page": {
-                      "type": "integer"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "pending_requests": {
+                              "type": "integer"
+                            },
+                            "registered_doctors": {
+                              "type": "integer"
+                            },
+                            "verified_profiles": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -2229,6 +2779,15 @@
                 "patient"
               ]
             }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Your Posts"
+            }
           }
         ],
         "description": "Newest first, 15 per page. A patient post has author = null (no name, no id of the author). A doctor post shows the doctor."
@@ -2657,7 +3216,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "The recording is forwarded to the AI service for speech-to-text and emotion detection. It is saved on the private disk even if the AI is down (ai_available=false, emotion=null). Rate limited to 10 per minute.",
+        "description": "The recording is forwarded to the AI service for speech-to-text and emotion detection. It is saved on the private disk even if the AI is down (ai_available=false, voice_analysis=null). Rate limited to 10 per minute.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2680,7 +3239,7 @@
         },
         "responses": {
           "201": {
-            "description": "Saved with the bot's reply and the detected emotion",
+            "description": "Saved with the bot's reply and the detected emotion (voice_analysis)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2832,7 +3391,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "Permanent. Deletes the account and all its data: profile, chat messages and voice recordings, mood logs, completed challenges, posts, and for doctors the ID card, certificate and photo. All login tokens stop working. Needs the current password. Admins cannot use it (403). Rate limited to 5 per minute.",
+        "description": "Permanent. Deletes the account and all its data (and, for doctors, the national ID, certificate and photo). Needs the current password and confirm=true. The reason and details are kept without any link to the user (account_deletions). Admins cannot use it (403). Rate limited to 5 per minute.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2840,11 +3399,32 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "current_password"
+                  "current_password",
+                  "confirm"
                 ],
                 "properties": {
                   "current_password": {
                     "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "I understand my account can't be recovered (must be true)"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "not_useful",
+                      "privacy_concerns",
+                      "found_another_app"
+                    ],
+                    "description": "Why are you leaving?"
+                  },
+                  "details": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 1000,
+                    "description": "Tell us more"
                   }
                 }
               }
@@ -2890,7 +3470,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "Send only the fields you want to change. Editable: first_name, last_name, dob (must be more than 16 years ago), marital_status. Email, gender and role cannot be changed (ignored if sent).",
+        "description": "Send only the fields you want to change. Editable: first_name, last_name, birth_date (more than 16 years ago), marital_status. Email, gender and role cannot be changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2899,14 +3479,17 @@
                 "type": "object",
                 "properties": {
                   "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "last_name": {
-                    "type": "string"
-                  },
-                  "dob": {
                     "type": "string",
-                    "format": "date"
+                    "maxLength": 255
+                  },
+                  "birth_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Older than 16 years"
                   },
                   "marital_status": {
                     "type": "string",
@@ -2962,7 +3545,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "Send only the fields you want to change (multipart/form-data when sending a photo). Editable: first_name, last_name, phone, clinic_url, bio (max 300), photo, specialization. Changing the specialization puts the account back to pending: the doctor is logged out until an admin approves again (requires_approval=true). Any other change stays active. Email, date of birth, ID card, certificate and status cannot be changed.",
+        "description": "Send only the fields you want to change (multipart/form-data when sending a photo). Editable: first_name, last_name, birth_date, specialization, phone, clinic_url, bio (max 300), photo, call_price, chat_price. Changing the specialization puts the account back to pending until an admin approves again (requires_approval=true). Email, national ID, certificate and status cannot be changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2971,33 +3554,59 @@
                 "type": "object",
                 "properties": {
                   "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "birth_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Older than 16 years"
+                  },
+                  "specialization": {
+                    "type": "string",
+                    "enum": [
+                      "General Psychiatry",
+                      "Depression & Mood Disorders",
+                      "Anxiety & Panic Disorders",
+                      "Child & Adolescent Psychiatry",
+                      "Addiction Psychiatry",
+                      "Geriatric Psychiatry"
+                    ],
+                    "description": "Changing it needs admin re-approval"
                   },
                   "phone": {
                     "type": "string",
-                    "pattern": "^\\+?[0-9]{8,15}$"
+                    "pattern": "^\\+?[0-9]{8,15}$",
+                    "example": "01012345678",
+                    "description": "Clinic phone"
                   },
                   "clinic_url": {
                     "type": "string",
                     "format": "uri",
                     "nullable": true,
-                    "description": "Send empty to clear"
+                    "description": "Clinic website (optional)"
                   },
                   "bio": {
                     "type": "string",
                     "maxLength": 300,
-                    "nullable": true
+                    "nullable": true,
+                    "description": "About, max 300 characters"
                   },
                   "photo": {
                     "type": "string",
                     "format": "binary"
                   },
-                  "specialization": {
-                    "type": "string",
-                    "description": "Changing it needs admin re-approval"
+                  "call_price": {
+                    "type": "number",
+                    "description": "EGP for a 1-hour voice call (the 30-minute call costs half)"
+                  },
+                  "chat_price": {
+                    "type": "number",
+                    "description": "EGP for one month of chat"
                   }
                 }
               }
@@ -3053,6 +3662,19 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "email",
+                  "password",
+                  "first_name",
+                  "last_name",
+                  "birth_date",
+                  "specialization",
+                  "phone",
+                  "national_id_front",
+                  "national_id_back",
+                  "certificate_img",
+                  "photo"
+                ],
                 "properties": {
                   "email": {
                     "type": "string",
@@ -3062,55 +3684,111 @@
                     "type": "string"
                   },
                   "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "last_name": {
-                    "type": "string"
-                  },
-                  "dob": {
                     "type": "string",
-                    "format": "date"
+                    "maxLength": 255
+                  },
+                  "birth_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Older than 16 years"
                   },
                   "specialization": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "General Psychiatry",
+                      "Depression & Mood Disorders",
+                      "Anxiety & Panic Disorders",
+                      "Child & Adolescent Psychiatry",
+                      "Addiction Psychiatry",
+                      "Geriatric Psychiatry"
+                    ],
+                    "description": "Choose your specialty"
                   },
                   "phone": {
                     "type": "string",
-                    "pattern": "^\\+?[0-9]{8,15}$"
+                    "pattern": "^\\+?[0-9]{8,15}$",
+                    "example": "01012345678",
+                    "description": "Clinic phone"
                   },
                   "clinic_url": {
                     "type": "string",
-                    "format": "uri"
+                    "format": "uri",
+                    "nullable": true,
+                    "description": "Clinic website (optional)"
                   },
                   "bio": {
                     "type": "string",
-                    "maxLength": 300
+                    "maxLength": 300,
+                    "nullable": true,
+                    "description": "About, max 300 characters"
                   },
-                  "photo": {
+                  "national_id_front": {
                     "type": "string",
                     "format": "binary"
                   },
-                  "id_card_img": {
+                  "national_id_back": {
                     "type": "string",
                     "format": "binary"
                   },
                   "certificate_img": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "Image or PDF, max 4 MB"
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Profile picture (image, max 4 MB)"
+                  },
+                  "availability": {
+                    "type": "array",
+                    "maxItems": 7,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "day_of_week",
+                        "start_time",
+                        "end_time"
+                      ],
+                      "properties": {
+                        "day_of_week": {
+                          "type": "string",
+                          "enum": [
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat",
+                            "sun"
+                          ]
+                        },
+                        "start_time": {
+                          "type": "string",
+                          "example": "16:00",
+                          "description": "Egypt time, HH:MM"
+                        },
+                        "end_time": {
+                          "type": "string",
+                          "example": "21:00"
+                        }
+                      }
+                    },
+                    "description": "Optional: when sent, replaces the week"
+                  },
+                  "call_price": {
+                    "type": "number",
+                    "description": "Optional"
+                  },
+                  "chat_price": {
+                    "type": "number",
+                    "description": "Optional"
                   }
-                },
-                "required": [
-                  "email",
-                  "password",
-                  "first_name",
-                  "last_name",
-                  "dob",
-                  "specialization",
-                  "phone",
-                  "photo",
-                  "id_card_img",
-                  "certificate_img"
-                ]
+                }
               }
             }
           }
@@ -3371,11 +4049,28 @@
         },
         "parameters": [
           {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Search by name or specialty"
+            }
+          },
+          {
             "name": "specialization",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "General Psychiatry",
+                "Depression & Mood Disorders",
+                "Anxiety & Panic Disorders",
+                "Child & Adolescent Psychiatry",
+                "Addiction Psychiatry",
+                "Geriatric Psychiatry"
+              ]
             }
           }
         ],
@@ -3387,7 +4082,7 @@
         "tags": [
           "Patient"
         ],
-        "summary": "One approved doctor",
+        "summary": "Doctor Profile: About, contacts, 2-day trial, plans and weekly hours",
         "security": [
           {
             "bearerAuth": []
@@ -3402,7 +4097,7 @@
                   "type": "object",
                   "properties": {
                     "doctor": {
-                      "$ref": "#/components/schemas/DoctorCard"
+                      "$ref": "#/components/schemas/DoctorDetails"
                     }
                   }
                 }
@@ -3512,7 +4207,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The doctor with links to the ID card and the certificate",
+            "description": "The doctor with links to the national ID (front, back) and the certificate",
             "content": {
               "application/json": {
                 "schema": {
@@ -3524,11 +4219,17 @@
                     "documents": {
                       "type": "object",
                       "properties": {
-                        "id_card": {
-                          "type": "string"
+                        "national_id_front": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "national_id_back": {
+                          "type": "string",
+                          "nullable": true
                         },
                         "certificate": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         }
                       }
                     }
@@ -3617,7 +4318,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "View the ID card or the certificate (private file)",
+        "summary": "View the national ID (front, back) or the certificate (private file)",
         "security": [
           {
             "bearerAuth": []
@@ -3625,9 +4326,15 @@
         ],
         "responses": {
           "200": {
-            "description": "The image",
+            "description": "The image or PDF",
             "content": {
               "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -3664,7 +4371,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "id_card",
+                "national_id_front",
+                "national_id_back",
                 "certificate"
               ]
             }
@@ -3903,6 +4611,1895 @@
             }
           }
         ]
+      }
+    },
+    "/api/doctors/{doctor}/slots": {
+      "get": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Book a Call: free and booked start times of one day",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Start times every 30 minutes inside the doctor range of that weekday. price = call_price for 60 minutes, half for 30.",
+        "parameters": [
+          {
+            "name": "doctor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Egypt date, today or later"
+          },
+          {
+            "name": "duration",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                30,
+                60
+              ],
+              "default": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "example": "Africa/Cairo"
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "enum": [
+                        30,
+                        60
+                      ]
+                    },
+                    "price": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "slots": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Slot"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/doctor/payouts": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "My money: held, released and the next release date",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "held",
+                "released",
+                "cancelled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "held": {
+                          "type": "number"
+                        },
+                        "released": {
+                          "type": "number"
+                        },
+                        "next_due_at": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "payouts": {
+                      "type": "object",
+                      "properties": {
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DoctorPayout"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/doctor-chats": {
+      "get": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "My chats (patient or doctor)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DoctorChat"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "Patient: open (or get) my chat with a doctor (starts the 2-day free trial)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "doctor_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "doctor_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chat": {
+                      "$ref": "#/components/schemas/DoctorChat"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "200": {
+            "description": "The chat already existed"
+          }
+        }
+      }
+    },
+    "/api/doctor-chats/{chat}": {
+      "get": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "One chat",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chat": {
+                      "$ref": "#/components/schemas/DoctorChat"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/doctor-chats/{chat}/messages": {
+      "get": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "Messages, newest first (marks the other side as read)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DoctorChatMessage"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "Send a message and/or a file",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Both sides chat for free during the 2-day trial. After the trial, or after paid_until, nobody can send (402) until the patient pays the monthly chat plan.",
+        "parameters": [
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "$ref": "#/components/schemas/DoctorChatMessage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "402": {
+            "description": "requires_payment: true, state, plans"
+          }
+        }
+      }
+    },
+    "/api/doctor-chats/{chat}/messages/{message}/file": {
+      "get": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "Download a file sent in the chat",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/doctor-chats/{chat}/pay": {
+      "post": {
+        "tags": [
+          "Doctor chats"
+        ],
+        "summary": "Patient: pay the monthly chat plan (adds one month to paid_until)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Open checkout_url (Paymob) when it is not null. With PAYMENTS_DRIVER=fake the payment is paid at once.",
+        "parameters": [
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "card",
+                      "wallet",
+                      "fawry"
+                    ],
+                    "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "chat": {
+                      "$ref": "#/components/schemas/DoctorChat"
+                    },
+                    "checkout_url": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/calls": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "My calls (patient or doctor)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "upcoming",
+                "ongoing",
+                "completed",
+                "missed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "upcoming",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Doctor home: the calls of one day plus summary (total, left)"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Call"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Patient: book a free slot and pay",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "An unpaid card or wallet booking is cancelled after 30 minutes. Fawry is allowed only for calls 24 hours or more ahead and waits up to 24 hours. Open checkout_url (Paymob) when it is not null. When paid the call becomes upcoming.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "doctor_id",
+                  "duration_minutes",
+                  "scheduled_at",
+                  "method"
+                ],
+                "properties": {
+                  "doctor_id": {
+                    "type": "integer"
+                  },
+                  "duration_minutes": {
+                    "type": "integer",
+                    "enum": [
+                      30,
+                      60
+                    ],
+                    "description": "Voice call, 30 minutes costs half"
+                  },
+                  "scheduled_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "starts_at of a free slot"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "card",
+                      "wallet",
+                      "fawry"
+                    ],
+                    "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "call": {
+                      "$ref": "#/components/schemas/Call"
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "checkout_url": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/calls/{call}": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "One call with its payment",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "call": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/calls/{call}/cancel": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Cancel (patient: 12 hours or more before; refunded)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "call": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Too late to cancel, or not pending"
+          }
+        }
+      }
+    },
+    "/api/calls/{call}/start": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Doctor: start an upcoming (paid) call (from 10 minutes before)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "call": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Too early, not paid, or not pending"
+          }
+        }
+      }
+    },
+    "/api/calls/{call}/end": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "End the call (doctor payout due 2 days later)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "call": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/payments": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Patient: my payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Payment"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/payments/methods": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Payment methods that work now",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gateway": {
+                      "type": "string"
+                    },
+                    "methods": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "card",
+                          "wallet",
+                          "fawry"
+                        ],
+                        "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/payments/{payment}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Patient: one of my payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/payments/paymob/webhook": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Paymob transaction callback (HMAC-SHA512 in ?hmac=)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bad signature"
+          }
+        }
+      }
+    },
+    "/api/internal/payments/process": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Hourly job (header X-Cron-Token)",
+        "description": "Expires unpaid bookings, marks missed calls and releases doctor payouts that are due.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "output": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/payments": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "All payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid",
+                "failed",
+                "refunded"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "call",
+                "chat"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Payment"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/admin/payments/{payment}/refund": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Refund a paid payment",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Not paid"
+          }
+        }
+      }
+    },
+    "/api/admin/payouts": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "All doctor payouts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "held",
+                "released",
+                "cancelled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current_page": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DoctorPayout"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/doctor/availability": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "Appointments & Pricing: my week and my prices",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "availability": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AvailabilityDay"
+                      }
+                    },
+                    "call_price": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "chat_price": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Plan"
+                      }
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "example": "Africa/Cairo"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "Appointments & Pricing: replace the week and/or the prices",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Send any of the three keys. availability replaces the whole week; a range must be at least 30 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "availability": {
+                    "type": "array",
+                    "maxItems": 7,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "day_of_week",
+                        "start_time",
+                        "end_time"
+                      ],
+                      "properties": {
+                        "day_of_week": {
+                          "type": "string",
+                          "enum": [
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat",
+                            "sun"
+                          ]
+                        },
+                        "start_time": {
+                          "type": "string",
+                          "example": "16:00",
+                          "description": "Egypt time, HH:MM"
+                        },
+                        "end_time": {
+                          "type": "string",
+                          "example": "21:00"
+                        }
+                      }
+                    },
+                    "description": "One time range per day. A day that is not sent is Unavailable. Calls start every 30 minutes inside the range."
+                  },
+                  "call_price": {
+                    "type": "number",
+                    "description": "EGP for a 1-hour voice call (the 30-minute call costs half)"
+                  },
+                  "chat_price": {
+                    "type": "number",
+                    "description": "EGP for one month of chat"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "availability": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AvailabilityDay"
+                          }
+                        },
+                        "call_price": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "chat_price": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "plans": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Plan"
+                          }
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "example": "Africa/Cairo"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "Same as PUT (for clients that only send POST)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Send any of the three keys. availability replaces the whole week; a range must be at least 30 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "availability": {
+                    "type": "array",
+                    "maxItems": 7,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "day_of_week",
+                        "start_time",
+                        "end_time"
+                      ],
+                      "properties": {
+                        "day_of_week": {
+                          "type": "string",
+                          "enum": [
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat",
+                            "sun"
+                          ]
+                        },
+                        "start_time": {
+                          "type": "string",
+                          "example": "16:00",
+                          "description": "Egypt time, HH:MM"
+                        },
+                        "end_time": {
+                          "type": "string",
+                          "example": "21:00"
+                        }
+                      }
+                    },
+                    "description": "One time range per day. A day that is not sent is Unavailable. Calls start every 30 minutes inside the range."
+                  },
+                  "call_price": {
+                    "type": "number",
+                    "description": "EGP for a 1-hour voice call (the 30-minute call costs half)"
+                  },
+                  "chat_price": {
+                    "type": "number",
+                    "description": "EGP for one month of chat"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "availability": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AvailabilityDay"
+                          }
+                        },
+                        "call_price": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "chat_price": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "plans": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Plan"
+                          }
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "example": "Africa/Cairo"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/subscriptions": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Patient: Subscriptions (chat plans with Renews on) and Payment History",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Plans do not renew by themselves: the patient pays again to keep chatting after renews_on.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscriptions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chat_id": {
+                            "type": "integer"
+                          },
+                          "doctor": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "specialization": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "plan": {
+                            "type": "string",
+                            "enum": [
+                              "chat"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "subscribed",
+                              "expired"
+                            ]
+                          },
+                          "renews_on": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "price": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "payment_history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "plan": {
+                            "type": "string",
+                            "enum": [
+                              "chat",
+                              "call_30",
+                              "call_60"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "wallet",
+                              "fawry"
+                            ],
+                            "description": "card = Visa/Mastercard, wallet = mobile wallet, fawry = pay at a Fawry outlet (waits up to 24 hours)"
+                          },
+                          "paid_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Wrong role"
+          },
+          "404": {
+            "description": "Not found / not yours"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/internal/articles/fetch": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Daily job: fetch new articles (header X-Cron-Token)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "output": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Wrong or missing token"
+          }
+        }
       }
     }
   }

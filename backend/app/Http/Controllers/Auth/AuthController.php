@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DoctorProfile;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\Availability;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,10 +17,18 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
+    /**
+     * "Patient Register" and the 6 steps of "Doctor Registration", sent together at "Submit Application":
+     *   1 Personal Info      first_name, last_name, email, birth_date, password (+ confirmation)
+     *   2 Professional Info  specialization (one of DoctorProfile::SPECIALIZATIONS)
+     *   3 Contact Info       phone (clinic), clinic_url, bio ("About You", max 300)
+     *   4 Documents          national_id_front, national_id_back, certificate_img, photo
+     *   5 Availability       availability[] (day_of_week, start_time, end_time), call_price, chat_price
+     */
     public function register(Request $request): JsonResponse
     {
-        $isPatient = $request->input('role') === User::ROLE_PATIENT;
-        $oldestAllowedBirthDate = now()->subYears(Patient::MIN_AGE)->toDateString();
+        $oldestAllowedBirthDate = now()->subYears(User::MIN_AGE)->toDateString();
+        $isDoctor = $request->input('role') === User::ROLE_DOCTOR;
 
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
@@ -28,27 +37,29 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['required', Rule::in([User::ROLE_PATIENT, User::ROLE_DOCTOR])],
 
-            // date of birth: patients must be older than Patient::MIN_AGE (16) years
-            'dob' => ['required', 'date', 'after:1900-01-01', $isPatient ? 'before:'.$oldestAllowedBirthDate : 'before:today'],
+            // "You Must be older than 16 Years"
+            'birth_date' => ['required', 'date', 'after:1900-01-01', 'before:'.$oldestAllowedBirthDate],
 
             // patient-only fields
             'gender' => ['required_if:role,patient', Rule::in(Patient::GENDERS)],
             'marital_status' => ['required_if:role,patient', Rule::in(Patient::MARITAL_STATUSES)],
 
             // doctor-only fields
-            'specialization' => ['required_if:role,doctor', 'string', 'max:255'],
-            'id_card_img' => ['required_if:role,doctor', 'image', 'max:4096'],
-            'certificate_img' => ['required_if:role,doctor', 'image', 'max:4096'],
-            'phone' => ['required_if:role,doctor', 'string', 'regex:/^\+?[0-9]{8,15}$/'],
+            'specialization' => ['required_if:role,doctor', Rule::in(DoctorProfile::SPECIALIZATIONS)],
+            'phone' => ['required_if:role,doctor', 'string', 'regex:'.DoctorProfile::PHONE_REGEX],
             'clinic_url' => ['nullable', 'url', 'max:255'],
-            'photo' => ['required_if:role,doctor', 'image', 'max:4096'],
             'bio' => ['nullable', 'string', 'max:'.DoctorProfile::BIO_MAX_LENGTH],
+            'national_id_front' => ['required_if:role,doctor', 'image', 'max:4096'],
+            'national_id_back' => ['required_if:role,doctor', 'image', 'max:4096'],
+            'certificate_img' => ['required_if:role,doctor', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
+            'photo' => ['required_if:role,doctor', 'image', 'max:4096'],
+            ...($isDoctor ? Availability::rules(required: true) : []),
         ], [
+            ...Availability::messages(),
             'phone.regex' => 'رقم التليفون لازم يكون أرقام بس (8 لـ 15 رقم)، ويقدر يبدأ بـ +.',
+            'specialization.in' => 'اختار تخصص من القايمة.',
             'bio.max' => 'البايو لازم ميزيدش عن '.DoctorProfile::BIO_MAX_LENGTH.' حرف.',
-            'dob.before' => $isPatient
-                ? 'لازم السن يكون أكبر من '.Patient::MIN_AGE.' سنة.'
-                : 'تاريخ الميلاد لازم يكون قبل النهارده.',
+            'birth_date.before' => 'لازم السن يكون أكبر من '.User::MIN_AGE.' سنة.',
         ]);
 
         $user = DB::transaction(function () use ($data, $request) {
@@ -57,30 +68,34 @@ class AuthController extends Controller
                 'last_name' => $data['last_name'],
                 'email' => $data['email'],
                 'password' => $data['password'], // hashed by the model cast
+                'birth_date' => $data['birth_date'],
                 'role' => $data['role'],
             ]);
 
             if ($user->isPatient()) {
                 Patient::create([
                     'user_id' => $user->id,
-                    'dob' => $data['dob'],
                     'gender' => $data['gender'],
                     'marital_status' => $data['marital_status'],
                 ]);
-            } else {
-                // Sensitive documents go to the private (non-public) disk.
-                DoctorProfile::create([
+            }
+
+            if ($user->isDoctor()) {
+                $profile = DoctorProfile::create([
                     'user_id' => $user->id,
                     'specialization' => $data['specialization'],
-                    'dob' => $data['dob'],
-                    'id_card_img' => $request->file('id_card_img')->store('doctors/id_cards'),
-                    'certificate_img' => $request->file('certificate_img')->store('doctors/certificates'),
                     'phone' => $data['phone'],
                     'clinic_url' => $data['clinic_url'] ?? null,
-                    'photo' => $request->file('photo')->store('doctors/photos', 'public'), // shown to patients, so public disk
                     'bio' => $data['bio'] ?? null,
+                    'national_id_front' => $request->file('national_id_front')->store('doctors/national_ids'),
+                    'national_id_back' => $request->file('national_id_back')->store('doctors/national_ids'),
+                    'certificate_img' => $request->file('certificate_img')->store('doctors/certificates'),
+                    'photo' => $request->file('photo')->store('doctors/photos', 'public'), // shown to patients, so public disk
                     'status' => DoctorProfile::STATUS_PENDING,
+                    'submitted_at' => now(),
                 ]);
+
+                Availability::save($profile, $data);
             }
 
             return $user;
@@ -89,6 +104,7 @@ class AuthController extends Controller
         if ($user->isDoctor()) {
             return response()->json([
                 'message' => 'تم استلام طلبك، هيتم مراجعته من الإدارة قبل التفعيل.',
+                'status' => DoctorProfile::STATUS_PENDING,   // "Please wait for 24 hours for the admin to review your documents"
                 'user' => $user->load('doctorProfile'),
             ], 201);
         }

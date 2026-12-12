@@ -15,7 +15,7 @@ class EmailCaseTest extends TestCase
         return [
             'first_name' => 'Ahmed', 'last_name' => 'Ali', 'email' => $email,
             'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'patient',
-            'dob' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
+            'birth_date' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
         ];
     }
 

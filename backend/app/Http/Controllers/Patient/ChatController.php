@@ -74,9 +74,11 @@ class ChatController extends Controller
             'message' => $result['transcript'] ?? '🎤 رسالة صوتية',
             'reply' => $result['reply'],
             'is_danger' => $result['is_danger'],
-            'audio_path' => $audio->store('chat-audio'),
-            'emotion' => $result['emotion'],
-            'emotion_score' => $result['emotion_score'],
+            'voice_path' => $audio->store('chat-audio'),
+            'voice_analysis' => $result['emotion'] === null && $result['emotion_score'] === null ? null : [
+                'emotion' => $result['emotion'],
+                'emotion_score' => $result['emotion_score'],
+            ],
         ]);
 
         return response()->json(['chat' => $chat, 'ai_available' => $result['ai_available']], 201);
@@ -88,8 +90,8 @@ class ChatController extends Controller
         $patient = $request->user()->patient;
 
         abort_unless($patient && $message->patient_id === $patient->id, 404);
-        abort_unless($message->audio_path && Storage::exists($message->audio_path), 404);
+        abort_unless($message->voice_path && Storage::exists($message->voice_path), 404);
 
-        return Storage::response($message->audio_path);
+        return Storage::response($message->voice_path);
     }
 }

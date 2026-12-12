@@ -36,11 +36,12 @@ class AdminTest extends TestCase
         $u = User::factory()->create(['role' => 'doctor', 'email' => $email, 'first_name' => 'Sara', 'last_name' => 'Hassan']);
         Storage::disk('public')->put("doctors/photos/{$email}.jpg", 'x');
         Storage::disk('local')->put("doctors/id_cards/{$email}.jpg", 'id-card-bytes');
+        Storage::disk('local')->put("doctors/id_cards/back-{$email}.jpg", 'id-card-back-bytes');
         Storage::disk('local')->put("doctors/certificates/{$email}.jpg", 'certificate-bytes');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'dob' => '1985-05-20',
-            'id_card_img' => "doctors/id_cards/{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
-            'phone' => '01012345678', 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
+            'user_id' => $u->id, 'specialization' => 'General Psychiatry', 'national_id_front' => "doctors/id_cards/{$email}.jpg", 'national_id_back' => "doctors/id_cards/back-{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
+            'phone' => '01012345678', 'clinic_url' => null, 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
+            'submitted_at' => now(),
         ]);
 
         return $u;
@@ -74,6 +75,20 @@ class AdminTest extends TestCase
             ->assertJsonPath('posts', 1);
     }
 
+    public function test_the_requests_list_has_the_three_counters(): void
+    {
+        $this->doctor('active', 'd1@x.com');
+        $this->doctor('pending', 'd2@x.com');
+        $this->doctor('rejected', 'd3@x.com');
+        $this->admin();
+
+        $this->getJson('/api/admin/doctors?status=pending')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('counts.pending_requests', 1)
+            ->assertJsonPath('counts.registered_doctors', 3)
+            ->assertJsonPath('counts.verified_profiles', 1);
+    }
+
     public function test_only_an_admin_can_use_the_admin_endpoints(): void
     {
         Sanctum::actingAs($this->patient());
@@ -93,11 +108,12 @@ class AdminTest extends TestCase
         $this->admin();
 
         $this->getJson("/api/admin/doctors/{$id}")->assertOk()
-            ->assertJsonPath('doctor.specialization', 'Psychiatry')
+            ->assertJsonPath('doctor.specialization', 'General Psychiatry')
             ->assertJsonPath('doctor.user.email', 'doc@example.com')
-            ->assertJsonStructure(['documents' => ['id_card', 'certificate']]);
+            ->assertJsonStructure(['documents' => ['national_id_front', 'national_id_back', 'certificate']]);
 
-        $this->get("/api/admin/doctors/{$id}/documents/id_card")->assertOk();
+        $this->get("/api/admin/doctors/{$id}/documents/national_id_front")->assertOk();
+        $this->get("/api/admin/doctors/{$id}/documents/national_id_back")->assertOk();
         $this->get("/api/admin/doctors/{$id}/documents/certificate")->assertOk();
         $this->getJson("/api/admin/doctors/{$id}/documents/passport")->assertNotFound();
     }
@@ -108,10 +124,10 @@ class AdminTest extends TestCase
         $id = $doctor->doctorProfile->id;
 
         Sanctum::actingAs($this->patient());
-        $this->getJson("/api/admin/doctors/{$id}/documents/id_card")->assertForbidden();
+        $this->getJson("/api/admin/doctors/{$id}/documents/national_id_front")->assertForbidden();
 
         Sanctum::actingAs($doctor->fresh());   // even the doctor's own documents are not served to a non-admin
-        $this->getJson("/api/admin/doctors/{$id}/documents/id_card")->assertForbidden();
+        $this->getJson("/api/admin/doctors/{$id}/documents/national_id_front")->assertForbidden();
     }
 
     // -------------------------------------------------------------- approve / reject / delete
@@ -175,12 +191,12 @@ class AdminTest extends TestCase
     {
         $patient = $this->patient();
         Storage::disk('local')->put('chat-audio/a.m4a', 'sound');
-        ChatMessage::create(['patient_id' => $patient->patient->id, 'message' => 'hi', 'audio_path' => 'chat-audio/a.m4a']);
+        ChatMessage::create(['patient_id' => $patient->patient->id, 'message' => 'hi', 'voice_path' => 'chat-audio/a.m4a']);
         $this->admin();
 
         $this->getJson('/api/admin/patients')->assertOk()
             ->assertJsonPath('data.0.user.email', 'pat@example.com')
-            ->assertJsonStructure(['data' => [['age', 'gender', 'marital_status']]]);
+            ->assertJsonStructure(['data' => [['gender', 'marital_status', 'user' => ['name', 'age', 'birth_date']]]]);
 
         $this->deleteJson("/api/admin/patients/{$patient->patient->id}")->assertOk();
 
@@ -201,7 +217,7 @@ class AdminTest extends TestCase
         $this->getJson('/api/admin/posts')->assertOk()->assertJsonCount(2, 'data');
         $this->getJson('/api/admin/posts?type=patient')->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.user.first_name', 'Ali')       // the admin sees who wrote it
+            ->assertJsonPath('data.0.user.name', 'Ali Mostafa')       // the admin sees who wrote it
             ->assertJsonPath('data.0.user.email', 'pat@example.com');
 
         $this->deleteJson("/api/admin/posts/{$anonymous->id}")->assertOk();

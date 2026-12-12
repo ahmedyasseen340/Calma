@@ -13,7 +13,7 @@ class PatientManagementController extends Controller
     public function index(): JsonResponse
     {
         return response()->json(
-            Patient::with('user:id,first_name,last_name,email')->latest('id')->paginate(15)
+            Patient::with('user:id,first_name,last_name,email,birth_date')->latest('id')->paginate(15)
         );
     }
 

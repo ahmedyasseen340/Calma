@@ -27,12 +27,10 @@ class PostTest extends TestCase
         $user = User::factory()->create(['role' => 'doctor', 'first_name' => 'Sara', 'last_name' => 'Hassan']);
         DoctorProfile::create([
             'user_id' => $user->id,
-            'specialization' => 'Psychiatry',
-            'dob' => '1985-05-20',
-            'id_card_img' => 'x.jpg',
+            'specialization' => 'General Psychiatry',
+            'national_id_front' => 'x.jpg',
             'certificate_img' => 'y.jpg',
-            'phone' => '01000000000',
-            'clinic_url' => 'https://clinic.example.com',
+            'phone' => '01000000000', 'clinic_url' => 'https://clinic.example.com',
             'photo' => 'doctors/photos/a.jpg',
             'bio' => 'استشاري طب نفسي',
             'status' => $status,
@@ -86,7 +84,7 @@ class PostTest extends TestCase
         $this->getJson('/api/posts')->assertJsonPath('data.0.is_mine', true);
     }
 
-    public function test_a_doctor_post_shows_the_doctor_and_the_clinic_info(): void
+    public function test_a_doctor_post_shows_the_doctor_name_specialty_and_photo(): void
     {
         $doctor = $this->doctor();
         Post::create(['user_id' => $doctor->id, 'content' => 'مرحباً']);
@@ -96,10 +94,9 @@ class PostTest extends TestCase
 
         $this->assertSame('doctor', $post['type']);
         $this->assertFalse($post['is_anonymous']);
-        $this->assertSame('Sara', $post['author']['first_name']);
-        $this->assertSame('Psychiatry', $post['author']['specialization']);
-        $this->assertSame('01000000000', $post['author']['phone']);
-        $this->assertSame('https://clinic.example.com', $post['author']['clinic_url']);
+        $this->assertSame('Sara Hassan', $post['author']['name']);
+        $this->assertSame('General Psychiatry', $post['author']['specialization']);
+        $this->assertSame(['doctor_id', 'name', 'specialization', 'photo_url'], array_keys($post['author']));
         $this->assertStringContainsString('doctors/photos/a.jpg', $post['author']['photo_url']);
         $this->assertArrayNotHasKey('email', $post['author']);
     }
@@ -115,6 +112,17 @@ class PostTest extends TestCase
         $this->getJson('/api/posts?type=doctor')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.type', 'doctor');
         $this->getJson('/api/posts?type=patient')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.type', 'patient');
         $this->getJson('/api/posts?type=admin')->assertUnprocessable();
+    }
+
+    public function test_your_posts_shows_only_the_users_own_posts(): void
+    {
+        $me = $this->patient();
+        Post::create(['user_id' => $me->id, 'content' => 'mine']);
+        Post::create(['user_id' => $this->doctor()->id, 'content' => 'not mine']);
+        Sanctum::actingAs($me);
+
+        $this->getJson('/api/posts?mine=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.content', 'mine')->assertJsonPath('data.0.is_mine', true);
     }
 
     public function test_content_is_required_and_admin_or_guest_cannot_use_posts(): void
@@ -135,11 +143,13 @@ class PostTest extends TestCase
     {
         $patient = $this->patient();
         $post = Post::create(['user_id' => $patient->id, 'content' => 'قبل التعديل']);
+        $this->assertNull($post->fresh()->updated_at);
         Sanctum::actingAs($patient);
 
         $this->postJson("/api/posts/{$post->id}", ['content' => 'بعد التعديل'])
             ->assertOk()->assertJsonPath('post.content', 'بعد التعديل');
         $this->assertSame('بعد التعديل', $post->fresh()->content);
+        $this->assertNotNull($post->fresh()->updated_at);   // the screen shows when the post was edited
 
         $this->postJson("/api/posts/{$post->id}", ['content' => ''])->assertUnprocessable();
 

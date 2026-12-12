@@ -1,5 +1,6 @@
 -- ============================================================================
--- Run this ONCE in the Supabase SQL Editor (and again after adding new tables).
+-- Run this ONCE in the Supabase SQL Editor, and AGAIN after every migration that adds tables
+-- (for example the migrations of 2026-12-12 built from the Figma screens, which add 7 tables).
 --
 -- Supabase publishes every table of the "public" schema through its automatic REST API.
 -- With Row Level Security (RLS) OFF, anyone who has the project URL and the public key can read
