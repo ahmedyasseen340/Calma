@@ -13,7 +13,7 @@ class EmailCaseTest extends TestCase
     private function patientPayload(string $email): array
     {
         return [
-            'name' => 'Ahmed Ali', 'email' => $email,
+            'first_name' => 'Ahmed', 'last_name' => 'Ali', 'email' => $email,
             'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'patient',
             'birth_date' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
         ];

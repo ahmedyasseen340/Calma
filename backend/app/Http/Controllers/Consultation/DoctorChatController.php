@@ -16,12 +16,13 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Patient <-> doctor chat (doctor_chats + doctor_chat_messages, ERD v4). One chat per pair.
+ * Patient <-> doctor chat (doctor_chats + doctor_chat_messages). One chat per pair.
  *
- * Money rule (doctor_profiles.chat_price = "price to continue chat"):
- *   a new chat lets the patient send calma.free_chat_messages messages for free; after that the patient
- *   pays chat_price, which opens the chat until paid_until (calma.chat_access_days days).
- *   The doctor can always answer while the chat is active. The doctor can close the chat.
+ * From the screens:
+ *   "Start Free Trial" opens the chat with a 2-day free trial ("Free trial: 1 day 23 hours left").
+ *   "Your free trial has ended. Choose a plan to keep chatting": the patient pays the monthly chat plan
+ *   (chat_price, "Chat with the doctor"), which keeps the chat open until paid_until ("Renews on ...").
+ *   While neither the trial nor a paid month is running, nobody can send messages; the history stays.
  */
 class DoctorChatController extends Controller
 {
@@ -29,7 +30,7 @@ class DoctorChatController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = DoctorChat::query()->with(['doctor.user:id,name', 'patient.user:id,name']);
+        $query = DoctorChat::query()->with(['doctor.user:id,first_name,last_name', 'patient.user:id,first_name,last_name']);
 
         $user->isPatient()
             ? $query->where('patient_id', $user->patient?->id)
@@ -50,9 +51,10 @@ class DoctorChatController extends Controller
         $doctor = DoctorProfile::find($data['doctor_id']);
         abort_unless($doctor && $doctor->isActive(), 404, 'الدكتور ده مش متاح.');
 
+        // the trial is given once per doctor: opening the chat again returns the same chat
         $chat = DoctorChat::firstOrCreate(
             ['patient_id' => $patient->id, 'doctor_id' => $doctor->id],
-            ['status' => DoctorChat::STATUS_ACTIVE],
+            ['trial_ends_at' => now()->addDays(config('calma.chat_trial_days'))],
         );
 
         return response()->json(['chat' => $this->present($chat->fresh(), $request)], $chat->wasRecentlyCreated ? 201 : 200);
@@ -89,13 +91,14 @@ class DoctorChatController extends Controller
             'file' => ['nullable', 'file', 'extensions:jpg,jpeg,png,webp,pdf,mp3,m4a,aac,ogg,wav,webm', 'max:10240'],
         ]);
 
-        abort_unless($chat->isActive(), 409, 'الشات ده اتقفل من الدكتور.');
-
-        if ($me === DoctorChatMessage::SENDER_PATIENT && ! $this->patientCanSend($chat)) {
+        if (! $chat->isOpen()) {
             return response()->json([
-                'message' => 'خلصت الرسايل المجانية. ادفع سعر الشات عشان تكمل مع الدكتور.',
+                'message' => $me === DoctorChatMessage::SENDER_PATIENT
+                    ? 'الفترة المجانية خلصت. اختار باقة عشان تكمل الشات مع الدكتور.'
+                    : 'الشات ده مقفول لحد ما المريض يشترك.',
                 'requires_payment' => true,
-                'chat_price' => $chat->doctor->chat_price,
+                'state' => $chat->state(),
+                'plans' => $chat->doctor->plans(),
             ], 402);
         }
 
@@ -118,7 +121,7 @@ class DoctorChatController extends Controller
         return Storage::response($message->file_path);
     }
 
-    // POST /api/doctor-chats/{chat}/pay   { method: card|instapay|vodafone_cash }   (patient)
+    // POST /api/doctor-chats/{chat}/pay   { method: card|wallet|fawry }   (patient: one month of chat)
     public function pay(Request $request, DoctorChat $chat, PaymentService $payments): JsonResponse
     {
         $this->authorizeMember($request, $chat);
@@ -148,27 +151,6 @@ class DoctorChatController extends Controller
         ], 201);
     }
 
-    // POST /api/doctor-chats/{chat}/close   (doctor)   and  /reopen
-    public function close(Request $request, DoctorChat $chat): JsonResponse
-    {
-        $this->authorizeMember($request, $chat);
-        abort_unless($request->user()->isDoctor(), 403);
-
-        $chat->update(['status' => DoctorChat::STATUS_CLOSED]);
-
-        return response()->json(['message' => 'تم قفل الشات.', 'chat' => $this->present($chat, $request)]);
-    }
-
-    public function reopen(Request $request, DoctorChat $chat): JsonResponse
-    {
-        $this->authorizeMember($request, $chat);
-        abort_unless($request->user()->isDoctor(), 403);
-
-        $chat->update(['status' => DoctorChat::STATUS_ACTIVE]);
-
-        return response()->json(['message' => 'تم فتح الشات.', 'chat' => $this->present($chat, $request)]);
-    }
-
     /** Returns "patient" or "doctor": the side of the logged-in user in this chat. */
     private function authorizeMember(Request $request, DoctorChat $chat): string
     {
@@ -184,30 +166,21 @@ class DoctorChatController extends Controller
         abort(404);
     }
 
-    private function patientCanSend(DoctorChat $chat): bool
-    {
-        return $chat->isPaid() || $this->freeMessagesLeft($chat) > 0;
-    }
-
-    private function freeMessagesLeft(DoctorChat $chat): int
-    {
-        $sent = $chat->messages()->where('sender', DoctorChatMessage::SENDER_PATIENT)->count();
-
-        return max(0, config('calma.free_chat_messages') - $sent);
-    }
-
     private function present(DoctorChat $chat, Request $request): array
     {
-        $chat->loadMissing(['doctor.user:id,name', 'patient.user:id,name']);
+        $chat->loadMissing(['doctor.user:id,first_name,last_name', 'patient.user:id,first_name,last_name']);
         $me = $request->user()->isPatient() ? DoctorChatMessage::SENDER_PATIENT : DoctorChatMessage::SENDER_DOCTOR;
         $last = $chat->messages()->latest('id')->first();
 
         return [
             'id' => $chat->id,
-            'status' => $chat->status,
-            'paid_until' => $chat->paid_until,
+            // trial | subscribed | trial_ended | expired  ("Free trial · 1d left", "Subscribed", "Trial ended")
+            'state' => $chat->state(),
+            'can_send' => $chat->isOpen(),
+            'trial_ends_at' => $chat->trial_ends_at,
+            'trial_seconds_left' => $chat->inTrial() ? (int) now()->diffInSeconds($chat->trial_ends_at) : 0,
+            'paid_until' => $chat->paid_until,   // "Renews on"
             'is_paid' => $chat->isPaid(),
-            'free_messages_left' => $chat->isPaid() ? null : $this->freeMessagesLeft($chat),
             'created_at' => $chat->created_at,
             'doctor' => DoctorDirectoryController::present($chat->doctor),
             // the doctor sees the patient's name only (no age, gender or other details)

@@ -29,8 +29,7 @@ class StatsController extends Controller
             'articles' => Article::count(),
             'audios' => Audio::count(),
             'calls' => [
-                'upcoming' => Call::where('status', Call::STATUS_PENDING)->where('scheduled_at', '>=', now())
-                    ->whereHas('payment', fn ($q) => $q->where('status', Payment::STATUS_PAID))->count(),
+                'upcoming' => Call::where('status', Call::STATUS_UPCOMING)->count(),
                 'completed' => Call::where('status', Call::STATUS_COMPLETED)->count(),
                 'missed' => Call::where('status', Call::STATUS_MISSED)->count(),
             ],

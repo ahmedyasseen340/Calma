@@ -18,7 +18,7 @@ class PostModerationController extends Controller
     {
         $request->validate(['type' => ['nullable', 'in:doctor,patient']]);
 
-        $posts = Post::with('user:id,name,email,role')
+        $posts = Post::with('user:id,first_name,last_name,email,role')
             ->when($request->type, fn ($q, $t) => $q->whereHas('user', fn ($u) => $u->where('role', $t)))
             ->latest('id')
             ->paginate(15);

@@ -26,7 +26,7 @@ class PaymobPaymentTest extends TestCase
             'calma.paymob.secret_key' => 'test-secret',
             'calma.paymob.public_key' => 'test-public',
             'calma.paymob.hmac_secret' => self::HMAC,
-            'calma.paymob.integrations' => ['card' => '111', 'vodafone_cash' => '222', 'instapay' => null],
+            'calma.paymob.integrations' => ['card' => '111', 'wallet' => '222', 'fawry' => null],
         ]);
         Http::fake(['accept.paymob.com/v1/intention/*' => Http::response(['client_secret' => 'cs_test_123'], 201)]);
         $this->freezeMonday();
@@ -60,10 +60,10 @@ class PaymobPaymentTest extends TestCase
         $this->giveMondaySchedule($doctor);
         Sanctum::actingAs($this->makePatient());
 
-        $this->getJson('/api/payments/methods')->assertOk()->assertJsonPath('methods', ['card', 'vodafone_cash']);
+        $this->getJson('/api/payments/methods')->assertOk()->assertJsonPath('methods', ['card', 'wallet']);
 
         $res = $this->postJson('/api/calls', [
-            'doctor_id' => $doctor->doctorProfile->id, 'type' => 'voice',
+            'doctor_id' => $doctor->doctorProfile->id, 'duration_minutes' => 60,
             'scheduled_at' => '2026-12-14T10:00:00Z', 'method' => 'card',
         ])->assertCreated()->assertJsonPath('payment.status', 'pending');
         $this->assertStringContainsString('clientSecret=cs_test_123', $res->json('checkout_url'));
@@ -75,6 +75,7 @@ class PaymobPaymentTest extends TestCase
         $bad = $this->paymobCallback($payment, true, 'forged');
         $this->postJson($bad['url'], $bad['body'])->assertForbidden();
         $this->assertSame('pending', $payment->fresh()->status);
+        $this->getJson('/api/calls/'.$res->json('call.id'))->assertJsonPath('call.status', 'pending');
 
         $ok = $this->paymobCallback($payment, true);
         $this->postJson($ok['url'], $ok['body'])->assertOk();
@@ -82,6 +83,7 @@ class PaymobPaymentTest extends TestCase
         $this->assertSame('paid', $payment->status);
         $this->assertSame('987654', PaymobGateway::transactionId($payment->gateway_ref));
         $this->assertNotNull($payment->paid_at);
+        $this->getJson('/api/calls/'.$res->json('call.id'))->assertJsonPath('call.status', 'upcoming');
     }
 
     public function test_a_failed_callback_cancels_the_booking_and_frees_the_slot(): void
@@ -90,8 +92,8 @@ class PaymobPaymentTest extends TestCase
         $this->giveMondaySchedule($doctor);
         Sanctum::actingAs($this->makePatient());
         $call = $this->postJson('/api/calls', [
-            'doctor_id' => $doctor->doctorProfile->id, 'type' => 'video',
-            'scheduled_at' => '2026-12-14T10:00:00Z', 'method' => 'vodafone_cash',
+            'doctor_id' => $doctor->doctorProfile->id, 'duration_minutes' => 60,
+            'scheduled_at' => '2026-12-14T10:00:00Z', 'method' => 'wallet',
         ])->assertCreated()->json('call.id');
 
         $cb = $this->paymobCallback(Payment::first(), false);
@@ -110,7 +112,7 @@ class PaymobPaymentTest extends TestCase
         $this->giveMondaySchedule($doctor);
         Sanctum::actingAs($this->makePatient());
         $this->postJson('/api/calls', [
-            'doctor_id' => $doctor->doctorProfile->id, 'type' => 'video',
+            'doctor_id' => $doctor->doctorProfile->id, 'duration_minutes' => 60,
             'scheduled_at' => '2026-12-14T11:00:00Z', 'method' => 'card',
         ])->assertCreated();
 
@@ -118,6 +120,30 @@ class PaymobPaymentTest extends TestCase
         $this->postJson('/api/internal/payments/process')->assertNotFound();
         $this->postJson('/api/internal/payments/process', [], ['X-Cron-Token' => 'cron-test-token'])->assertOk();
 
+        $this->assertSame('failed', Payment::first()->status);
+        $this->assertDatabaseHas('calls', ['status' => 'cancelled']);
+    }
+
+    public function test_a_fawry_reference_waits_24_hours_before_it_expires(): void
+    {
+        config(['calma.paymob.integrations' => ['card' => '111', 'wallet' => '222', 'fawry' => '333']]);
+        $doctor = $this->makeDoctor();
+        $this->giveMondaySchedule($doctor);
+        Sanctum::actingAs($this->makePatient());
+
+        $this->getJson('/api/payments/methods')->assertJsonPath('methods', ['card', 'wallet', 'fawry']);
+        $this->postJson('/api/calls', [
+            'doctor_id' => $doctor->doctorProfile->id, 'duration_minutes' => 30,
+            'scheduled_at' => '2026-12-21T10:00:00Z', 'method' => 'fawry',
+        ])->assertCreated()->assertJsonPath('payment.status', 'pending')->assertJsonPath('payment.amount', '150.00');
+        Http::assertSent(fn ($r) => $r['payment_methods'] === [333]);
+
+        Carbon::setTestNow(now()->addHours(5));
+        $this->artisan('payments:process')->assertSuccessful();
+        $this->assertSame('pending', Payment::first()->status);   // still waiting for the kiosk payment
+
+        Carbon::setTestNow(now()->addHours(20));
+        $this->artisan('payments:process')->assertSuccessful();
         $this->assertSame('failed', Payment::first()->status);
         $this->assertDatabaseHas('calls', ['status' => 'cancelled']);
     }

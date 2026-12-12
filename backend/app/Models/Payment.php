@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** What the patient pays: one call (call_id) or chat access (chat_id). */
+/** What the patient pays: one voice call (call_id) or one month of chat (chat_id). */
 class Payment extends Model
 {
     public const UPDATED_AT = null;
@@ -15,7 +15,8 @@ class Payment extends Model
 
     public const TYPE_CHAT = 'chat';
 
-    public const METHODS = ['card', 'instapay', 'vodafone_cash'];
+    /** "Credit / Debit Card", "Mobile Wallet", "Pay at Fawry". */
+    public const METHODS = ['card', 'wallet', 'fawry'];
 
     public const GATEWAYS = ['paymob', 'stripe'];
 
@@ -34,6 +35,20 @@ class Payment extends Model
     protected function casts(): array
     {
         return ['amount' => 'decimal:2', 'paid_at' => 'datetime', 'created_at' => 'datetime'];
+    }
+
+    /** A pending payment waits this long for the money before it is given up. */
+    public static function waitMinutes(string $method): int
+    {
+        return $method === 'fawry' ? config('calma.fawry_expire_hours') * 60 : (int) config('calma.payment_expire_minutes');
+    }
+
+    /** Pending payments that are still waiting for the money (not given up yet). */
+    public function scopeStillWaiting($query)
+    {
+        return $query->where('status', self::STATUS_PENDING)->where(fn ($q) => $q
+            ->where(fn ($q) => $q->where('method', '!=', 'fawry')->where('created_at', '>=', now()->subMinutes(self::waitMinutes('card'))))
+            ->orWhere(fn ($q) => $q->where('method', 'fawry')->where('created_at', '>=', now()->subMinutes(self::waitMinutes('fawry')))));
     }
 
     public function call(): BelongsTo

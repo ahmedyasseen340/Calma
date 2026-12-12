@@ -13,7 +13,8 @@ class AdminSeeder extends Seeder
         User::updateOrCreate(
             ['email' => mb_strtolower(trim(env('ADMIN_EMAIL', 'admin@example.com')))],
             [
-                'name' => 'Admin',
+                'first_name' => 'Admin',
+                'last_name' => 'User',
                 'password' => env('ADMIN_PASSWORD', 'ChangeMe123!'),
                 'role' => User::ROLE_ADMIN,
             ]

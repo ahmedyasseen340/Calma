@@ -33,13 +33,15 @@ class AdminTest extends TestCase
 
     private function doctor(string $status = 'pending', string $email = 'doc@example.com'): User
     {
-        $u = User::factory()->create(['role' => 'doctor', 'email' => $email, 'name' => 'Sara Hassan']);
+        $u = User::factory()->create(['role' => 'doctor', 'email' => $email, 'first_name' => 'Sara', 'last_name' => 'Hassan']);
         Storage::disk('public')->put("doctors/photos/{$email}.jpg", 'x');
         Storage::disk('local')->put("doctors/id_cards/{$email}.jpg", 'id-card-bytes');
+        Storage::disk('local')->put("doctors/id_cards/back-{$email}.jpg", 'id-card-back-bytes');
         Storage::disk('local')->put("doctors/certificates/{$email}.jpg", 'certificate-bytes');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Psychiatry', 'id_card_img' => "doctors/id_cards/{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
-            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
+            'user_id' => $u->id, 'specialization' => 'General Psychiatry', 'national_id_front' => "doctors/id_cards/{$email}.jpg", 'national_id_back' => "doctors/id_cards/back-{$email}.jpg", 'certificate_img' => "doctors/certificates/{$email}.jpg",
+            'phone' => '01012345678', 'clinic_url' => null, 'photo' => "doctors/photos/{$email}.jpg", 'status' => $status,
+            'submitted_at' => now(),
         ]);
 
         return $u;
@@ -47,7 +49,7 @@ class AdminTest extends TestCase
 
     private function patient(string $email = 'pat@example.com'): User
     {
-        $u = User::factory()->create(['role' => 'patient', 'email' => $email, 'name' => 'Ali Mostafa']);
+        $u = User::factory()->create(['role' => 'patient', 'email' => $email, 'first_name' => 'Ali', 'last_name' => 'Mostafa']);
         Patient::factory()->create(['user_id' => $u->id]);
 
         return $u;
@@ -73,6 +75,20 @@ class AdminTest extends TestCase
             ->assertJsonPath('posts', 1);
     }
 
+    public function test_the_requests_list_has_the_three_counters(): void
+    {
+        $this->doctor('active', 'd1@x.com');
+        $this->doctor('pending', 'd2@x.com');
+        $this->doctor('rejected', 'd3@x.com');
+        $this->admin();
+
+        $this->getJson('/api/admin/doctors?status=pending')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('counts.pending_requests', 1)
+            ->assertJsonPath('counts.registered_doctors', 3)
+            ->assertJsonPath('counts.verified_profiles', 1);
+    }
+
     public function test_only_an_admin_can_use_the_admin_endpoints(): void
     {
         Sanctum::actingAs($this->patient());
@@ -92,11 +108,12 @@ class AdminTest extends TestCase
         $this->admin();
 
         $this->getJson("/api/admin/doctors/{$id}")->assertOk()
-            ->assertJsonPath('doctor.specialization', 'Psychiatry')
+            ->assertJsonPath('doctor.specialization', 'General Psychiatry')
             ->assertJsonPath('doctor.user.email', 'doc@example.com')
-            ->assertJsonStructure(['documents' => ['id_card', 'certificate']]);
+            ->assertJsonStructure(['documents' => ['national_id_front', 'national_id_back', 'certificate']]);
 
-        $this->get("/api/admin/doctors/{$id}/documents/id_card")->assertOk();
+        $this->get("/api/admin/doctors/{$id}/documents/national_id_front")->assertOk();
+        $this->get("/api/admin/doctors/{$id}/documents/national_id_back")->assertOk();
         $this->get("/api/admin/doctors/{$id}/documents/certificate")->assertOk();
         $this->getJson("/api/admin/doctors/{$id}/documents/passport")->assertNotFound();
     }
@@ -107,10 +124,10 @@ class AdminTest extends TestCase
         $id = $doctor->doctorProfile->id;
 
         Sanctum::actingAs($this->patient());
-        $this->getJson("/api/admin/doctors/{$id}/documents/id_card")->assertForbidden();
+        $this->getJson("/api/admin/doctors/{$id}/documents/national_id_front")->assertForbidden();
 
         Sanctum::actingAs($doctor->fresh());   // even the doctor's own documents are not served to a non-admin
-        $this->getJson("/api/admin/doctors/{$id}/documents/id_card")->assertForbidden();
+        $this->getJson("/api/admin/doctors/{$id}/documents/national_id_front")->assertForbidden();
     }
 
     // -------------------------------------------------------------- approve / reject / delete

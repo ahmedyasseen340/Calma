@@ -6,16 +6,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * ERD & Schema v4 (approved by the supervisor), part 1: the tables that already exist.
+ * Calma schema from the Figma screens (Calma-UI-Design), part 1: the tables that already exist.
+ * The screens are the source; ERD v4 is kept wherever the screens agree with it.
  *
- *  users            first_name + last_name  -> name ; dob moves here as birth_date (age > 16)
- *  patients         dob removed (it is users.birth_date now)
- *  doctor_profiles  dob, phone, clinic_url removed ; contact_links (json: phones, clinic_url) back ;
- *                   bio becomes TEXT ; call_price and chat_price added
- *  chat_messages    audio_path, emotion, emotion_score -> voice_path, voice_analysis (json)
+ *  users            first_name + last_name stay ("First Name", "Second Name");
+ *                   birth_date added here ("Date of Birth" on both registrations), patients/doctors dob removed
+ *  doctor_profiles  id_card_img -> national_id_front, national_id_back added ("National ID (front and back)");
+ *                   phone + clinic_url stay ("Clinic Phone Number", "Clinic Website URL");
+ *                   call_price ("Voice call · 1 hour") and chat_price ("Chat") added;
+ *                   submitted_at added ("Submitted Date" in the admin requests list)
+ *  chat_messages    audio_path, emotion, emotion_score -> voice_path, voice_analysis (json)   (ERD v4)
+ *  posts            updated_at added ("Edit Post")
  *
  * Written to run on a database that already has data (Supabase): values are copied before the old
- * columns are dropped, nothing is lost.
+ * columns are dropped, nothing is lost, and down() puts everything back.
  */
 return new class extends Migration
 {
@@ -23,56 +27,42 @@ return new class extends Migration
     {
         // ---------- users ----------
         Schema::table('users', function (Blueprint $table) {
-            $table->string('name')->nullable()->after('id');
-            $table->date('birth_date')->nullable()->after('password'); // admins may have none
+            $table->date('birth_date')->nullable()->after('password'); // admins have none
         });
 
         $patientDob = DB::table('patients')->pluck('dob', 'user_id');
         $doctorDob = DB::table('doctor_profiles')->pluck('dob', 'user_id');
 
-        DB::table('users')->orderBy('id')->select('id', 'first_name', 'last_name')->each(function ($u) use ($patientDob, $doctorDob) {
-            DB::table('users')->where('id', $u->id)->update([
-                'name' => trim($u->first_name.' '.$u->last_name),
-                'birth_date' => $patientDob[$u->id] ?? $doctorDob[$u->id] ?? null,
-            ]);
-        });
+        foreach ($patientDob->union($doctorDob) as $userId => $dob) {
+            DB::table('users')->where('id', $userId)->update(['birth_date' => $dob]);
+        }
 
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['first_name', 'last_name']);
-        });
-        Schema::table('users', function (Blueprint $table) {
-            $table->string('name')->nullable(false)->change();
-        });
-
-        // ---------- patients ----------
         Schema::table('patients', function (Blueprint $table) {
             $table->dropColumn('dob');
         });
 
         // ---------- doctor_profiles ----------
         Schema::table('doctor_profiles', function (Blueprint $table) {
-            $table->json('contact_links')->nullable()->after('certificate_img'); // {"phones": [...], "clinic_url": "..."}
-            $table->decimal('call_price', 10, 2)->nullable()->after('contact_links'); // EGP, one paid call
-            $table->decimal('chat_price', 10, 2)->nullable()->after('call_price');    // EGP, to continue the chat
-        });
-
-        DB::table('doctor_profiles')->orderBy('id')->select('id', 'phone', 'clinic_url')->each(function ($row) {
-            DB::table('doctor_profiles')->where('id', $row->id)->update([
-                'contact_links' => json_encode([
-                    'phones' => $row->phone ? [$row->phone] : [],
-                    'clinic_url' => $row->clinic_url,
-                ]),
-            ]);
+            $table->renameColumn('id_card_img', 'national_id_front');
         });
 
         Schema::table('doctor_profiles', function (Blueprint $table) {
-            $table->dropColumn(['dob', 'phone', 'clinic_url']);
-        });
-        Schema::table('doctor_profiles', function (Blueprint $table) {
-            $table->text('bio')->nullable()->change(); // still max 300 characters, checked by the API
+            $table->string('national_id_back')->nullable()->after('national_id_front'); // null for doctors who registered before
+            $table->decimal('call_price', 10, 2)->nullable()->after('bio');  // EGP, one 1-hour voice call (30 minutes = half)
+            $table->decimal('chat_price', 10, 2)->nullable()->after('call_price'); // EGP, one month of chat
+            $table->timestamp('submitted_at')->nullable()->after('status');
         });
 
-        // ---------- chat_messages ----------
+        $created = DB::table('users')->pluck('created_at', 'id');
+        DB::table('doctor_profiles')->orderBy('id')->select('id', 'user_id')->each(function ($row) use ($created) {
+            DB::table('doctor_profiles')->where('id', $row->id)->update(['submitted_at' => $created[$row->user_id] ?? now()]);
+        });
+
+        Schema::table('doctor_profiles', function (Blueprint $table) {
+            $table->dropColumn('dob');
+        });
+
+        // ---------- chat_messages (ERD v4) ----------
         Schema::table('chat_messages', function (Blueprint $table) {
             $table->string('voice_path')->nullable()->after('message');
             $table->json('voice_analysis')->nullable()->after('voice_path');
@@ -93,10 +83,19 @@ return new class extends Migration
         Schema::table('chat_messages', function (Blueprint $table) {
             $table->dropColumn(['audio_path', 'emotion', 'emotion_score']);
         });
+
+        // ---------- posts ----------
+        Schema::table('posts', function (Blueprint $table) {
+            $table->timestamp('updated_at')->nullable()->after('created_at');
+        });
     }
 
     public function down(): void
     {
+        Schema::table('posts', function (Blueprint $table) {
+            $table->dropColumn('updated_at');
+        });
+
         Schema::table('chat_messages', function (Blueprint $table) {
             $table->string('audio_path')->nullable();
             $table->enum('emotion', ['happy', 'sad', 'angry', 'anxious', 'neutral'])->nullable();
@@ -114,22 +113,19 @@ return new class extends Migration
             $table->dropColumn(['voice_path', 'voice_analysis']);
         });
 
+        $birth = DB::table('users')->pluck('birth_date', 'id');
+
         Schema::table('doctor_profiles', function (Blueprint $table) {
             $table->date('dob')->nullable();
-            $table->string('phone', 20)->nullable();
-            $table->string('clinic_url')->nullable();
         });
-        $birth = DB::table('users')->pluck('birth_date', 'id');
         DB::table('doctor_profiles')->orderBy('id')->each(function ($row) use ($birth) {
-            $links = json_decode((string) $row->contact_links, true) ?: [];
-            DB::table('doctor_profiles')->where('id', $row->id)->update([
-                'dob' => $birth[$row->user_id] ?? null,
-                'phone' => $links['phones'][0] ?? null,
-                'clinic_url' => $links['clinic_url'] ?? null,
-            ]);
+            DB::table('doctor_profiles')->where('id', $row->id)->update(['dob' => $birth[$row->user_id] ?? null]);
         });
         Schema::table('doctor_profiles', function (Blueprint $table) {
-            $table->dropColumn(['contact_links', 'call_price', 'chat_price']);
+            $table->dropColumn(['national_id_back', 'call_price', 'chat_price', 'submitted_at']);
+        });
+        Schema::table('doctor_profiles', function (Blueprint $table) {
+            $table->renameColumn('national_id_front', 'id_card_img');
         });
 
         Schema::table('patients', function (Blueprint $table) {
@@ -140,15 +136,7 @@ return new class extends Migration
         });
 
         Schema::table('users', function (Blueprint $table) {
-            $table->string('first_name')->nullable();
-            $table->string('last_name')->nullable();
-        });
-        DB::table('users')->orderBy('id')->each(function ($u) {
-            $parts = explode(' ', (string) $u->name, 2);
-            DB::table('users')->where('id', $u->id)->update(['first_name' => $parts[0], 'last_name' => $parts[1] ?? '']);
-        });
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['name', 'birth_date']);
+            $table->dropColumn('birth_date');
         });
     }
 };

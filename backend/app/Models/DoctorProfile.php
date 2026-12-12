@@ -18,43 +18,64 @@ class DoctorProfile extends Model
 
     public const STATUS_REJECTED = 'rejected';
 
+    /** "About You ... (At most 300 letters)". */
     public const BIO_MAX_LENGTH = 300;
 
-    public const MAX_PHONES = 3;
-
-    protected $fillable = [
-        'user_id', 'specialization', 'bio', 'id_card_img', 'certificate_img',
-        'contact_links', 'call_price', 'chat_price', 'photo', 'status',
+    /** "Choose your specialty" (Doctor Registration 2). */
+    public const SPECIALIZATIONS = [
+        'General Psychiatry',
+        'Depression & Mood Disorders',
+        'Anxiety & Panic Disorders',
+        'Child & Adolescent Psychiatry',
+        'Addiction Psychiatry',
+        'Geriatric Psychiatry',
     ];
 
-    // Storage paths are not exposed: clients use photo_url. The ID card and certificate stay private.
-    protected $hidden = ['id_card_img', 'certificate_img', 'photo'];
+    public const PHONE_REGEX = '/^\+?[0-9]{8,15}$/';
+
+    protected $fillable = [
+        'user_id', 'specialization', 'bio', 'phone', 'clinic_url',
+        'national_id_front', 'national_id_back', 'certificate_img', 'photo',
+        'call_price', 'chat_price', 'status', 'submitted_at',
+    ];
+
+    // Storage paths are not exposed: clients use photo_url. The national ID and certificate stay private.
+    protected $hidden = ['national_id_front', 'national_id_back', 'certificate_img', 'photo'];
 
     protected $appends = ['photo_url'];
 
     protected function casts(): array
     {
         return [
-            'contact_links' => 'array',   // {"phones": ["+2010..."], "clinic_url": "https://..."}
-            'call_price' => 'decimal:2',
-            'chat_price' => 'decimal:2',
+            'call_price' => 'decimal:2',   // one 1-hour voice call
+            'chat_price' => 'decimal:2',   // one month of chat
+            'submitted_at' => 'datetime',
+        ];
+    }
+
+    /** "30mins Voice Call" costs half of the 1-hour price (150 = 300 / 2 in the screens). */
+    public function priceFor(int $minutes): ?float
+    {
+        if ($this->call_price === null) {
+            return null;
+        }
+
+        return round(((float) $this->call_price) * $minutes / 60, 2);
+    }
+
+    /** The three plans of "Choose a Plan". */
+    public function plans(): array
+    {
+        return [
+            ['plan' => 'chat', 'title' => 'Chat with the doctor', 'price' => $this->chat_price !== null ? (float) $this->chat_price : null, 'period' => 'month'],
+            ['plan' => 'call_60', 'title' => '1h Voice Call', 'price' => $this->priceFor(60), 'minutes' => 60],
+            ['plan' => 'call_30', 'title' => '30mins Voice Call', 'price' => $this->priceFor(30), 'minutes' => 30],
         ];
     }
 
     protected function photoUrl(): Attribute
     {
         return Attribute::get(fn () => $this->photo ? Storage::disk('public')->url($this->photo) : null);
-    }
-
-    /** contact_links in one fixed shape, whatever was stored. */
-    public function contactLinks(): array
-    {
-        $links = $this->contact_links ?? [];
-
-        return [
-            'phones' => array_values(array_filter((array) ($links['phones'] ?? []))),
-            'clinic_url' => $links['clinic_url'] ?? null,
-        ];
     }
 
     public function isActive(): bool

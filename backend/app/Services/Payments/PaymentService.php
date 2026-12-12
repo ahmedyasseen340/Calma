@@ -3,7 +3,6 @@
 namespace App\Services\Payments;
 
 use App\Models\Call;
-use App\Models\DoctorChat;
 use App\Models\DoctorPayout;
 use App\Models\Payment;
 use App\Models\User;
@@ -14,10 +13,10 @@ use Throwable;
 /**
  * Everything that changes money state goes through here, so the rules live in one place:
  *
- *  - a chat payment, once paid, opens the chat for calma.chat_access_days (paid_until) and creates
- *    the doctor's payout, due 2 days later;
- *  - a call payment, once paid, books the call; the payout is created when the call is COMPLETED,
- *    due 2 days after the call ended (supervisor's rule);
+ *  - a chat payment ("Chat with the doctor", monthly), once paid, opens the chat for one more month
+ *    (paid_until, shown as "Renews on") and creates the doctor's payout, due 2 days later;
+ *  - a call payment, once paid, makes the call "upcoming"; the payout is created when the call is
+ *    COMPLETED, due 2 days after the call ended (supervisor's rule);
  *  - a cancelled call gives the money back and cancels the payout.
  */
 class PaymentService
@@ -94,12 +93,13 @@ class PaymentService
             if ($payment->type === Payment::TYPE_CHAT && $payment->chat) {
                 $chat = $payment->chat;
                 $from = $chat->isPaid() ? $chat->paid_until : now();
-                $chat->update([
-                    'paid_until' => $from->copy()->addDays(config('calma.chat_access_days')),
-                    'status' => DoctorChat::STATUS_ACTIVE,
-                ]);
+                $chat->update(['paid_until' => $from->copy()->addMonthsNoOverflow(config('calma.chat_plan_months'))]);
 
                 $this->createPayout($payment, now());
+            }
+
+            if ($payment->type === Payment::TYPE_CALL && $payment->call?->status === Call::STATUS_PENDING) {
+                $payment->call->update(['status' => Call::STATUS_UPCOMING]);
             }
         });
 

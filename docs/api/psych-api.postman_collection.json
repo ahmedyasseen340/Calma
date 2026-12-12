@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "41164e8e-c134-415a-aee8-f87a982a1855",
-    "name": "Calma API (ERD v4)",
+    "name": "Calma API (Figma screens)",
     "description": "Laravel backend. Run in order: Register/Login first, tokens are saved to collection variables.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -36,7 +36,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ahmed Patient\",\n  \"email\": \"patient@example.com\",\n  \"password\": \"password123\",\n  \"password_confirmation\": \"password123\",\n  \"role\": \"patient\",\n  \"birth_date\": \"2000-05-20\",\n  \"gender\": \"male\",\n  \"marital_status\": \"single\"\n}",
+              "raw": "{\n  \"first_name\": \"Ahmed\",\n  \"last_name\": \"Ali\",\n  \"email\": \"patient@example.com\",\n  \"password\": \"password123\",\n  \"password_confirmation\": \"password123\",\n  \"role\": \"patient\",\n  \"birth_date\": \"2000-05-20\",\n  \"gender\": \"male\",\n  \"marital_status\": \"single\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -86,8 +86,13 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "name",
-                  "value": "Sara Hassan",
+                  "key": "first_name",
+                  "value": "Sarah",
+                  "type": "text"
+                },
+                {
+                  "key": "last_name",
+                  "value": "Hassan",
                   "type": "text"
                 },
                 {
@@ -111,70 +116,119 @@
                   "type": "text"
                 },
                 {
-                  "key": "specialization",
-                  "value": "Psychiatry",
-                  "type": "text"
-                },
-                {
                   "key": "birth_date",
-                  "value": "1985-05-20",
+                  "value": "1990-03-15",
                   "type": "text",
                   "description": "older than 16 years"
                 },
                 {
-                  "key": "id_card_img",
+                  "key": "specialization",
+                  "value": "General Psychiatry",
+                  "type": "text",
+                  "description": "one of the 6 specialties"
+                },
+                {
+                  "key": "phone",
+                  "value": "01012345678",
+                  "type": "text",
+                  "description": "clinic phone"
+                },
+                {
+                  "key": "clinic_url",
+                  "value": "https://clinic.example.com",
+                  "type": "text",
+                  "description": "optional"
+                },
+                {
+                  "key": "bio",
+                  "value": "Psychiatrist with 10 years of experience.",
+                  "type": "text",
+                  "description": "About, max 300"
+                },
+                {
+                  "key": "national_id_front",
                   "type": "file",
-                  "src": [],
-                  "description": "image, max 4MB"
+                  "src": []
+                },
+                {
+                  "key": "national_id_back",
+                  "type": "file",
+                  "src": []
                 },
                 {
                   "key": "certificate_img",
                   "type": "file",
                   "src": [],
-                  "description": "image, max 4MB"
-                },
-                {
-                  "key": "contact_links[phones][0]",
-                  "value": "01012345678",
-                  "type": "text",
-                  "description": "1 to 3 phones: [0], [1], [2]"
-                },
-                {
-                  "key": "contact_links[clinic_url]",
-                  "value": "https://clinic.example.com",
-                  "type": "text",
-                  "description": "optional link to the clinic"
+                  "description": "image or PDF"
                 },
                 {
                   "key": "photo",
                   "type": "file",
-                  "src": [],
-                  "description": "profile picture (image, max 4MB)"
+                  "src": []
                 },
                 {
-                  "key": "bio",
-                  "value": "استشاري طب نفسي",
-                  "type": "text",
-                  "description": "optional, max 300 characters"
+                  "key": "availability[0][day_of_week]",
+                  "value": "mon",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[0][start_time]",
+                  "value": "16:00",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[0][end_time]",
+                  "value": "21:00",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[1][day_of_week]",
+                  "value": "wed",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[1][start_time]",
+                  "value": "16:00",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[1][end_time]",
+                  "value": "21:00",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[2][day_of_week]",
+                  "value": "sat",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[2][start_time]",
+                  "value": "10:00",
+                  "type": "text"
+                },
+                {
+                  "key": "availability[2][end_time]",
+                  "value": "14:00",
+                  "type": "text"
                 },
                 {
                   "key": "call_price",
                   "value": "300",
                   "type": "text",
-                  "description": "EGP for one call (optional)"
+                  "description": "EGP for a 1-hour voice call (30 minutes = half)"
                 },
                 {
                   "key": "chat_price",
                   "value": "100",
                   "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
+                  "description": "EGP for one month of chat"
                 }
               ]
             },
             "auth": {
               "type": "noauth"
             },
-            "description": "Doctor fields: specialization, birth_date, contact_links (phones), photo, id_card_img, certificate_img are required; contact_links[clinic_url], call_price, chat_price and bio (max 300 characters) are optional. Status starts as pending, no token until an admin approves."
+            "description": "Doctor Registration (6 steps in one request): name and birth date, specialty, clinic phone and website, About, national ID front and back, certificate (image or PDF), photo, the weekly availability (a day not sent is Unavailable, Egypt time) and the two prices. The account waits for admin approval."
           },
           "response": []
         },
@@ -598,15 +652,9 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "name",
-                  "value": "Sara Hassan",
-                  "type": "text"
-                },
-                {
                   "key": "email",
                   "value": "doctor@example.com",
-                  "type": "text",
-                  "description": "the email the doctor registered with"
+                  "type": "text"
                 },
                 {
                   "key": "password",
@@ -614,68 +662,72 @@
                   "type": "text"
                 },
                 {
+                  "key": "first_name",
+                  "value": "Sarah",
+                  "type": "text"
+                },
+                {
+                  "key": "last_name",
+                  "value": "Hassan",
+                  "type": "text"
+                },
+                {
                   "key": "birth_date",
-                  "value": "1985-05-20",
+                  "value": "1990-03-15",
                   "type": "text",
                   "description": "older than 16 years"
                 },
                 {
                   "key": "specialization",
-                  "value": "Psychiatry",
-                  "type": "text"
+                  "value": "General Psychiatry",
+                  "type": "text",
+                  "description": "one of the 6 specialties"
                 },
                 {
-                  "key": "contact_links[phones][0]",
+                  "key": "phone",
                   "value": "01012345678",
                   "type": "text",
-                  "description": "1 to 3 phones: [0], [1], [2]"
+                  "description": "clinic phone"
                 },
                 {
-                  "key": "contact_links[clinic_url]",
+                  "key": "clinic_url",
                   "value": "https://clinic.example.com",
                   "type": "text",
                   "description": "optional"
                 },
                 {
                   "key": "bio",
-                  "value": "استشاري طب نفسي",
+                  "value": "Psychiatrist with 10 years of experience.",
                   "type": "text",
-                  "description": "optional, max 300 characters"
+                  "description": "About, max 300"
                 },
                 {
-                  "key": "photo",
+                  "key": "national_id_front",
                   "type": "file",
-                  "src": [],
-                  "description": "profile picture"
+                  "src": []
                 },
                 {
-                  "key": "id_card_img",
+                  "key": "national_id_back",
                   "type": "file",
                   "src": []
                 },
                 {
                   "key": "certificate_img",
                   "type": "file",
+                  "src": [],
+                  "description": "image or PDF"
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
                   "src": []
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
             "auth": {
               "type": "noauth"
             },
-            "description": "For a doctor whose registration was REJECTED (Login (doctor) returns 403 with status=rejected and can_resubmit=true). The profile goes back to pending for a new review."
+            "description": "All registration data again (the week and the prices are optional here). The request goes back to pending."
           },
           "response": []
         },
@@ -706,7 +758,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"current_password\": \"password123\"\n}",
+              "raw": "{\n  \"current_password\": \"password123\",\n  \"confirm\": true,\n  \"reason\": \"found_another_app\",\n  \"details\": \"optional\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -723,7 +775,7 @@
                 }
               ]
             },
-            "description": "Patient or doctor. PERMANENT: deletes the account, the profile, chat messages and voice recordings, mood logs, completed challenges, posts, and for doctors the ID card, certificate and photo. Needs the current password. Use a throw-away account to try it."
+            "description": "confirm must be true (\"I understand my account can't be recovered\"). reason: not_useful, privacy_concerns or found_another_app (optional)."
           },
           "response": []
         }
@@ -770,7 +822,7 @@
                 }
               ]
             },
-            "description": "Saves the first doctor's id into {{doctor_id}}."
+            "description": "Doctor Registration Requests. counts: pending_requests, registered_doctors, verified_profiles."
           },
           "response": [],
           "event": [
@@ -1047,18 +1099,6 @@
                   "key": "category_ids[0]",
                   "value": "{{category_id}}",
                   "type": "text"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
@@ -1120,18 +1160,6 @@
                   "key": "category_ids[0]",
                   "value": "{{category_id}}",
                   "type": "text"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
@@ -1218,18 +1246,6 @@
                   "type": "file",
                   "src": [],
                   "description": "mp3/wav/m4a/aac/ogg, max 20MB"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
@@ -1286,18 +1302,6 @@
                   "key": "title",
                   "value": "عنوان جديد",
                   "type": "text"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
@@ -1419,7 +1423,7 @@
           "response": []
         },
         {
-          "name": "Doctor: view ID card",
+          "name": "Doctor: view national ID (front)",
           "request": {
             "method": "GET",
             "header": [
@@ -1429,7 +1433,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/admin/doctors/{{doctor_id}}/documents/id_card",
+              "raw": "{{base_url}}/api/admin/doctors/{{doctor_id}}/documents/national_id_front",
               "host": [
                 "{{base_url}}"
               ],
@@ -1439,7 +1443,44 @@
                 "doctors",
                 "{{doctor_id}}",
                 "documents",
-                "id_card"
+                "national_id_front"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Doctor: view national ID (back)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/doctors/{{doctor_id}}/documents/national_id_back",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "doctors",
+                "{{doctor_id}}",
+                "documents",
+                "national_id_back"
               ]
             },
             "auth": {
@@ -1999,18 +2040,6 @@
                   "type": "file",
                   "src": [],
                   "description": "mp3/wav/m4a/aac/ogg/webm/3gp/amr, max 10MB"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
                 }
               ]
             },
@@ -2284,7 +2313,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ahmed Ali\",\n  \"birth_date\": \"2000-05-20\",\n  \"marital_status\": \"married\"\n}",
+              "raw": "{\n  \"first_name\": \"Ahmed\",\n  \"last_name\": \"Ali\",\n  \"birth_date\": \"2000-05-20\",\n  \"marital_status\": \"married\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2306,13 +2335,25 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/doctors",
+              "raw": "{{base_url}}/api/doctors?search=sarah",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "doctors"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "sarah",
+                  "description": "name or specialty"
+                },
+                {
+                  "key": "specialization",
+                  "value": "General Psychiatry",
+                  "disabled": true
+                }
               ]
             },
             "auth": {
@@ -2359,7 +2400,8 @@
                   "type": "string"
                 }
               ]
-            }
+            },
+            "description": "Doctor Profile: About, phone, clinic_url, free_trial_days (2), plans (chat month, 1h call, 30 min call) and the week."
           },
           "response": []
         },
@@ -2492,6 +2534,45 @@
               ]
             },
             "description": "Patient posts are anonymous (author = null). Add ?type=doctor or ?type=patient to filter."
+          },
+          "response": []
+        },
+        {
+          "name": "Your Posts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/posts?mine=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "mine",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "response": []
         },
@@ -2652,65 +2733,54 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "name",
-                  "value": "Sara Hassan",
+                  "key": "first_name",
+                  "value": "Sarah",
+                  "type": "text"
+                },
+                {
+                  "key": "last_name",
+                  "value": "Hassan",
                   "type": "text"
                 },
                 {
                   "key": "specialization",
-                  "value": "Clinical Psychology",
+                  "value": "General Psychiatry",
                   "type": "text",
-                  "description": "Changing it sends the account back to pending: you are logged out until an admin approves again"
+                  "description": "changing it needs admin approval again"
                 },
                 {
-                  "key": "contact_links[phones][0]",
+                  "key": "phone",
                   "value": "01012345678",
-                  "type": "text",
-                  "description": "1 to 3 phones: [0], [1], [2]"
+                  "type": "text"
                 },
                 {
-                  "key": "contact_links[clinic_url]",
+                  "key": "clinic_url",
                   "value": "https://clinic.example.com",
-                  "type": "text",
-                  "description": "send empty to clear"
+                  "type": "text"
                 },
                 {
                   "key": "bio",
-                  "value": "استشاري طب نفسي",
-                  "type": "text",
-                  "description": "max 300 characters"
+                  "value": "About me",
+                  "type": "text"
                 },
                 {
                   "key": "photo",
                   "type": "file",
-                  "src": [],
-                  "description": "optional new profile picture; replaces the old one"
-                },
-                {
-                  "key": "call_price",
-                  "value": "300",
-                  "type": "text",
-                  "description": "EGP for one call (optional)"
-                },
-                {
-                  "key": "chat_price",
-                  "value": "100",
-                  "type": "text",
-                  "description": "EGP for 7 days of chat (optional)"
+                  "src": []
                 }
               ]
             },
-            "description": "Uses {{doctor_token}}. Doctor can edit name, contact_links, call_price, chat_price, bio (max 300), photo and specialization. Changing the specialization puts the account back to pending and logs the doctor out until an admin approves again (requires_approval: true); any other change stays active. Email, date of birth, ID card, certificate and status cannot be changed."
+            "description": "Send only what changes. Prices and the week are edited in Appointments & Pricing (/api/doctor/availability)."
           },
           "response": []
         }
       ]
     },
     {
-      "name": "7. Doctor schedule and money (ERD v4)",
+      "name": "7. Doctor: Appointments & Pricing and money",
       "item": [
         {
-          "name": "Schedules: list",
+          "name": "Availability: my week and prices",
           "request": {
             "method": "GET",
             "header": [
@@ -2720,14 +2790,14 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/doctor/schedules",
+              "raw": "{{base_url}}/api/doctor/availability",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "doctor",
-                "schedules"
+                "availability"
               ]
             },
             "auth": {
@@ -2744,9 +2814,9 @@
           "response": []
         },
         {
-          "name": "Schedules: add",
+          "name": "Availability: update week and prices",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "Accept",
@@ -2758,14 +2828,14 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/doctor/schedules",
+              "raw": "{{base_url}}/api/doctor/availability",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "doctor",
-                "schedules"
+                "availability"
               ]
             },
             "auth": {
@@ -2780,108 +2850,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"day_of_week\": \"mon\",\n  \"start_time\": \"12:00\",\n  \"end_time\": \"14:00\",\n  \"slot_minutes\": 60\n}",
+              "raw": "{\n  \"availability\": [\n    {\n      \"day_of_week\": \"mon\",\n      \"start_time\": \"16:00\",\n      \"end_time\": \"21:00\"\n    },\n    {\n      \"day_of_week\": \"wed\",\n      \"start_time\": \"16:00\",\n      \"end_time\": \"21:00\"\n    },\n    {\n      \"day_of_week\": \"sat\",\n      \"start_time\": \"10:00\",\n      \"end_time\": \"14:00\"\n    }\n  ],\n  \"call_price\": 300,\n  \"chat_price\": 100\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Cairo time. day_of_week: sat, sun, mon, tue, wed, thu, fri. slot_minutes 15 to 120."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300) { pm.collectionVariables.set('schedule_id', pm.response.json().schedule.id); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Schedules: edit",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/doctor/schedules/{{schedule_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "doctor",
-                "schedules",
-                "{{schedule_id}}"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{doctor_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"end_time\": \"15:00\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Schedules: delete",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/doctor/schedules/{{schedule_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "doctor",
-                "schedules",
-                "{{schedule_id}}"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{doctor_token}}",
-                  "type": "string"
-                }
-              ]
-            }
+            "description": "Replaces the whole week (a day not sent is Unavailable, one range per day, Egypt time). Send only the prices to change prices only."
           },
           "response": []
         },
@@ -2923,7 +2899,7 @@
       ]
     },
     {
-      "name": "8. Doctor chats (ERD v4)",
+      "name": "8. Doctor chats (2-day trial, then monthly plan)",
       "item": [
         {
           "name": "Patient: open chat with a doctor",
@@ -2967,7 +2943,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Starts the 2-day free trial (both sides chat for free). After it, sending answers 402 until the patient pays."
           },
           "response": [],
           "event": [
@@ -3093,7 +3070,7 @@
                 }
               }
             },
-            "description": "The first 3 patient messages are free, then 402 requires_payment."
+            "description": "Free during the 2-day trial; after it (or after paid_until) both sides get 402 requires_payment until the patient pays."
           },
           "response": []
         },
@@ -3232,7 +3209,7 @@
           "response": []
         },
         {
-          "name": "Patient: pay chat price (7 days)",
+          "name": "Patient: pay the monthly chat plan",
           "request": {
             "method": "POST",
             "header": [
@@ -3269,21 +3246,21 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"method\": \"card\"\n}",
+              "raw": "{\n  \"method\": \"wallet\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Open checkout_url when it is not null (Paymob). With PAYMENTS_DRIVER=fake it is paid at once."
+            "description": "method: card, wallet or fawry. Adds one month to paid_until (Renews on)."
           },
           "response": []
         },
         {
-          "name": "Doctor: close chat",
+          "name": "Patient: Subscriptions and Payment History",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
               {
                 "key": "Accept",
@@ -3291,15 +3268,13 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/doctor-chats/{{chat_id}}/close",
+              "raw": "{{base_url}}/api/subscriptions",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
-                "doctor-chats",
-                "{{chat_id}}",
-                "close"
+                "subscriptions"
               ]
             },
             "auth": {
@@ -3307,42 +3282,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{doctor_token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Doctor: reopen chat",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/doctor-chats/{{chat_id}}/reopen",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "doctor-chats",
-                "{{chat_id}}",
-                "reopen"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{doctor_token}}",
+                  "value": "{{token}}",
                   "type": "string"
                 }
               ]
@@ -3353,7 +3293,7 @@
       ]
     },
     {
-      "name": "9. Calls and payments (ERD v4)",
+      "name": "9. Voice calls and payments",
       "item": [
         {
           "name": "Doctor slots of a day",
@@ -3366,7 +3306,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/doctors/{{doctor_id}}/slots?date=2026-12-21",
+              "raw": "{{base_url}}/api/doctors/{{doctor_id}}/slots?date=2026-12-21&duration=60",
               "host": [
                 "{{base_url}}"
               ],
@@ -3380,6 +3320,11 @@
                 {
                   "key": "date",
                   "value": "2026-12-21"
+                },
+                {
+                  "key": "duration",
+                  "value": "60",
+                  "description": "30 or 60"
                 }
               ]
             },
@@ -3393,7 +3338,7 @@
                 }
               ]
             },
-            "description": "Copy starts_at of a slot with available=true into scheduled_at."
+            "description": "Book a Call: start times every 30 minutes, price for the chosen duration."
           },
           "response": []
         },
@@ -3467,14 +3412,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"doctor_id\": \"{{doctor_id}}\",\n  \"type\": \"video\",\n  \"scheduled_at\": \"2026-12-21T10:00:00Z\",\n  \"method\": \"card\"\n}",
+              "raw": "{\n  \"doctor_id\": \"{{doctor_id}}\",\n  \"duration_minutes\": 60,\n  \"scheduled_at\": \"2026-12-21T14:00:00Z\",\n  \"method\": \"card\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Open checkout_url when it is not null. Unpaid bookings are cancelled after 30 minutes."
+            "description": "Voice call of 30 or 60 minutes (30 minutes costs half). method: card, wallet or fawry (fawry only 24 hours or more ahead). Paid call = upcoming."
           },
           "response": [],
           "event": [
@@ -3558,6 +3503,46 @@
                 }
               ]
             }
+          },
+          "response": []
+        },
+        {
+          "name": "Doctor home: today's calls",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/calls?date=2026-12-21",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "calls"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-12-21"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "summary.total and summary.left for the day"
           },
           "response": []
         },
@@ -3896,10 +3881,6 @@
     },
     {
       "key": "patient_id",
-      "value": "1"
-    },
-    {
-      "key": "schedule_id",
       "value": "1"
     },
     {

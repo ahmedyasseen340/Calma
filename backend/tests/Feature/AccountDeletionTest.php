@@ -10,6 +10,7 @@ use App\Models\Patient;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -46,10 +47,11 @@ class AccountDeletionTest extends TestCase
         $user = User::factory()->create(['role' => 'doctor', 'email' => $email]);
         Storage::disk('public')->put('doctors/photos/p.jpg', 'x');
         Storage::disk('local')->put('doctors/id_cards/i.jpg', 'x');
+        Storage::disk('local')->put('doctors/id_cards/b.jpg', 'x');
         Storage::disk('local')->put('doctors/certificates/c.jpg', 'x');
         DoctorProfile::create([
-            'user_id' => $user->id, 'specialization' => 'Psychiatry', 'id_card_img' => 'doctors/id_cards/i.jpg', 'certificate_img' => 'doctors/certificates/c.jpg',
-            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => 'doctors/photos/p.jpg', 'status' => 'active',
+            'user_id' => $user->id, 'specialization' => 'General Psychiatry', 'national_id_front' => 'doctors/id_cards/i.jpg', 'national_id_back' => 'doctors/id_cards/b.jpg', 'certificate_img' => 'doctors/certificates/c.jpg',
+            'phone' => '01012345678', 'clinic_url' => null, 'photo' => 'doctors/photos/p.jpg', 'status' => 'active',
         ]);
         Post::create(['user_id' => $user->id, 'content' => 'نصيحة']);
 
@@ -62,7 +64,7 @@ class AccountDeletionTest extends TestCase
         [$other, $otherPatient] = $this->patientWithData('other@example.com');   // must stay untouched
         $token = $user->createToken('phone')->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password'])
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password', 'confirm' => true])
             ->assertOk();
 
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
@@ -85,7 +87,7 @@ class AccountDeletionTest extends TestCase
         [$user] = $this->patientWithData();
         $token = $user->createToken('phone')->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password'])->assertOk();
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password', 'confirm' => true])->assertOk();
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->app['auth']->forgetGuards();
@@ -93,7 +95,7 @@ class AccountDeletionTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'pat@example.com', 'password' => 'password'])->assertUnprocessable();
 
         $this->postJson('/api/auth/register', [
-            'name' => 'New Start', 'email' => 'pat@example.com',
+            'first_name' => 'New', 'last_name' => 'Start', 'email' => 'pat@example.com',
             'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'patient',
             'birth_date' => now()->subYears(25)->toDateString(), 'gender' => 'male', 'marital_status' => 'single',
         ])->assertCreated();
@@ -106,13 +108,14 @@ class AccountDeletionTest extends TestCase
         $other = $this->doctor('other-doc@example.com');
         $token = $doctor->createToken('phone')->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password'])->assertOk();
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password', 'confirm' => true])->assertOk();
 
         $this->assertDatabaseMissing('users', ['id' => $doctor->id]);
         $this->assertDatabaseMissing('doctor_profiles', ['id' => $profileId]);
         $this->assertDatabaseMissing('posts', ['user_id' => $doctor->id]);
         Storage::disk('public')->assertMissing('doctors/photos/p.jpg');
         Storage::disk('local')->assertMissing('doctors/id_cards/i.jpg');
+        Storage::disk('local')->assertMissing('doctors/id_cards/b.jpg');
         Storage::disk('local')->assertMissing('doctors/certificates/c.jpg');
 
         $this->assertDatabaseHas('users', ['id' => $other->id]);   // another doctor stays
@@ -123,13 +126,35 @@ class AccountDeletionTest extends TestCase
         [$user, $patient] = $this->patientWithData();
         $token = $user->createToken('phone')->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'wrong'])
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'wrong', 'confirm' => true])
             ->assertUnprocessable()->assertJsonValidationErrors('current_password');
         $this->withToken($token)->postJson('/api/auth/delete-account', [])
             ->assertUnprocessable()->assertJsonValidationErrors('current_password');
 
         $this->assertDatabaseHas('users', ['id' => $user->id]);
         $this->assertDatabaseHas('chat_messages', ['patient_id' => $patient->id]);
+    }
+
+    public function test_the_patient_must_confirm_and_the_reason_is_kept_without_personal_data(): void
+    {
+        [$user] = $this->patientWithData();
+        $token = $user->createToken('phone')->plainTextToken;
+
+        // "I understand my account can't be recovered" must be ticked
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password'])
+            ->assertUnprocessable()->assertJsonValidationErrors('confirm');
+        $this->withToken($token)->postJson('/api/auth/delete-account', ['current_password' => 'password', 'confirm' => true, 'reason' => 'bored'])
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+
+        $this->withToken($token)->postJson('/api/auth/delete-account', [
+            'current_password' => 'password', 'confirm' => true,
+            'reason' => 'privacy_concerns', 'details' => 'I want a break.',
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        $this->assertDatabaseHas('account_deletions', ['role' => 'patient', 'reason' => 'privacy_concerns', 'details' => 'I want a break.']);
+        $this->assertSame(['id', 'role', 'reason', 'details', 'created_at'], array_keys((array) DB::table('account_deletions')->first()));
     }
 
     public function test_admin_and_guests_cannot_use_it(): void

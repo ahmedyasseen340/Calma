@@ -20,15 +20,15 @@ class User extends Authenticatable
 
     public const ROLE_ADMIN = 'admin';
 
-    /** ERD v4: users must be older than this (checked at registration). */
+    /** "You Must be older than 16 Years" (registration screens). */
     public const MIN_AGE = 16;
 
-    protected $fillable = ['name', 'email', 'password', 'birth_date', 'role'];
+    protected $fillable = ['first_name', 'last_name', 'email', 'password', 'birth_date', 'role'];
 
     protected $hidden = ['password', 'remember_token'];
 
-    /** `age` is calculated from birth_date, so it never goes out of date. */
-    protected $appends = ['age'];
+    /** `name` is first_name + last_name; `age` is calculated from birth_date, so it never goes out of date. */
+    protected $appends = ['name', 'age'];
 
     protected function casts(): array
     {
@@ -42,6 +42,11 @@ class User extends Authenticatable
     protected function email(): Attribute
     {
         return Attribute::set(fn (string $value) => mb_strtolower(trim($value)));
+    }
+
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn () => trim($this->first_name.' '.$this->last_name));
     }
 
     protected function age(): Attribute

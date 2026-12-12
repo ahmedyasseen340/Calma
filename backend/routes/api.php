@@ -14,8 +14,8 @@ use App\Http\Controllers\Consultation\DoctorChatController;
 use App\Http\Controllers\Content\ArticleController;
 use App\Http\Controllers\Content\AudioController;
 use App\Http\Controllers\Content\CategoryController;
+use App\Http\Controllers\Doctor\AvailabilityController;
 use App\Http\Controllers\Doctor\PayoutController;
-use App\Http\Controllers\Doctor\ScheduleController;
 use App\Http\Controllers\Internal\ArticleFetchController;
 use App\Http\Controllers\Internal\PaymentsCronController;
 use App\Http\Controllers\Patient\ChallengeController;
@@ -115,7 +115,8 @@ Route::middleware(['auth:sanctum', 'role:patient'])->group(function () {
     Route::get('doctors/{doctor}', [DoctorDirectoryController::class, 'show']);
     Route::get('doctors/{doctor}/slots', [DoctorDirectoryController::class, 'slots']);
 
-    // payments for chats and calls
+    // payments for chats and calls ("My Subscriptions", "Payment history")
+    Route::get('subscriptions', [PaymentController::class, 'subscriptions']);
     Route::get('payments', [PaymentController::class, 'index']);
     Route::get('payments/methods', [PaymentController::class, 'methods']);
     Route::get('payments/{payment}', [PaymentController::class, 'show']);
@@ -125,11 +126,10 @@ Route::middleware(['auth:sanctum', 'role:patient'])->group(function () {
 Route::middleware(['auth:sanctum', 'role:doctor'])->prefix('doctor')->group(function () {
     Route::post('profile', [ProfileController::class, 'updateDoctor']);
 
-    // weekly working hours (doctor_schedules)
-    Route::get('schedules', [ScheduleController::class, 'index']);
-    Route::post('schedules', [ScheduleController::class, 'store']);
-    Route::post('schedules/{schedule}', [ScheduleController::class, 'update']);
-    Route::delete('schedules/{schedule}', [ScheduleController::class, 'destroy']);
+    // "Appointments & Pricing": weekly hours (doctor_schedules) + call and chat prices
+    Route::get('availability', [AvailabilityController::class, 'show']);
+    Route::put('availability', [AvailabilityController::class, 'update']);
+    Route::post('availability', [AvailabilityController::class, 'update']); // same, for clients that only send POST
 
     // money: payouts released 2 days after each session
     Route::get('payouts', [PayoutController::class, 'index']);
@@ -144,8 +144,6 @@ Route::middleware(['auth:sanctum', 'role:patient,doctor'])->group(function () {
     Route::post('doctor-chats/{chat}/messages', [DoctorChatController::class, 'send'])->middleware('throttle:30,1');
     Route::get('doctor-chats/{chat}/messages/{message}/file', [DoctorChatController::class, 'file']);
     Route::post('doctor-chats/{chat}/pay', [DoctorChatController::class, 'pay'])->middleware(['role:patient', 'throttle:10,1']);
-    Route::post('doctor-chats/{chat}/close', [DoctorChatController::class, 'close'])->middleware('role:doctor');
-    Route::post('doctor-chats/{chat}/reopen', [DoctorChatController::class, 'reopen'])->middleware('role:doctor');
 
     Route::get('calls', [CallController::class, 'index']);
     Route::post('calls', [CallController::class, 'store'])->middleware(['role:patient', 'throttle:10,1']);

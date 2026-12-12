@@ -12,7 +12,7 @@ class RegistrationTest extends TestCase
     private function patientPayload(array $override = []): array
     {
         return array_merge([
-            'name' => 'Ahmed Ali',
+            'first_name' => 'Ahmed', 'last_name' => 'Ali',
             'email' => 'ahmed@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',

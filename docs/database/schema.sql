@@ -7,13 +7,16 @@
 --
 -- Laravel creates its "enum" columns on PostgreSQL as VARCHAR + a CHECK constraint, shown the same way here.
 --
--- Version: supervisor's ERD & Schema v4 (users.name + birth_date, contact_links json, call/chat prices,
--- doctor schedules, doctor chats, calls, payments and doctor payouts).
+-- Version: built from the Figma screens (Calma-UI-Design), on top of the supervisor's ERD & Schema v4.
+-- Where the screens and v4 disagree, the screens win (see docs/CHANGELOG.md for every difference).
 --
 -- Business rules enforced by the API (not by SQL, because they depend on today's date):
 --   * users.birth_date      : patients and doctors must be older than 16 years at registration
 --   * doctor_profiles.bio   : at most 300 characters
---   * calls.scheduled_at    : must be a free slot of the doctor's schedule (Africa/Cairo time), in the future
+--   * doctor_profiles.specialization : one of the 6 specialties of the screens
+--   * calls.scheduled_at    : a free start time (every 30 minutes) inside the doctor's hours (Africa/Cairo), in the future
+--   * calls with Fawry      : at least 24 hours ahead (a Fawry reference waits up to 24 hours for payment)
+--   * payments.amount       : call_price for 1 hour, half of it for 30 minutes; chat_price for one month of chat
 --   * doctor_payouts.due_at : 2 days after the call ended (call) or after the payment (chat)
 --   * mood_logs.mood_score  : 1 to 5
 --   * users.email           : stored in lower case (PostgreSQL is case-sensitive, the API lower-cases it)
@@ -22,7 +25,8 @@
 -- ---------------------------------------------------------------- users ----
 CREATE TABLE users (
   id                BIGSERIAL PRIMARY KEY,
-  name              VARCHAR(255) NOT NULL,                 -- full name
+  first_name        VARCHAR(255) NOT NULL,                 -- "First Name"
+  last_name         VARCHAR(255) NOT NULL,                 -- "Second Name" / "Last Name"
   email             VARCHAR(255) NOT NULL,
   email_verified_at TIMESTAMP(0) WITHOUT TIME ZONE NULL,   -- Laravel default column
   password          VARCHAR(255) NOT NULL,                 -- bcrypt hash
@@ -41,15 +45,18 @@ CREATE TABLE doctor_profiles (
   id              BIGSERIAL PRIMARY KEY,
   user_id         BIGINT NOT NULL,
   specialization  VARCHAR(255) NOT NULL,
-  id_card_img     VARCHAR(255) NOT NULL,                   -- private file
-  certificate_img VARCHAR(255) NOT NULL,                   -- private file
-  contact_links   JSON NULL,                               -- {"phones": ["010..."], "clinic_url": "https://..."}
-  photo           VARCHAR(255) NULL,                       -- profile picture (public), required by the API (not in v4, kept for the screens)
-  bio             TEXT NULL,                               -- max 300 characters (API)
-  call_price      NUMERIC(10,2) NULL,                      -- EGP for one call
-  chat_price      NUMERIC(10,2) NULL,                      -- EGP for chat access (7 days)
-  status          VARCHAR(255) NOT NULL DEFAULT 'pending'
-                  CHECK (status IN ('pending', 'active', 'rejected')),
+  national_id_front VARCHAR(255) NOT NULL,                 -- private file, "National ID (front)"
+  national_id_back  VARCHAR(255) NULL,                     -- private file, "National ID (back)"; required by the API, NULL only for old rows
+  certificate_img   VARCHAR(255) NOT NULL,                 -- private file (image or PDF), "Graduation Certificate"
+  phone             VARCHAR(20) NULL,                      -- "Clinic Phone Number", required by the API
+  clinic_url        VARCHAR(255) NULL,                     -- "Clinic Website URL" (optional)
+  photo             VARCHAR(255) NULL,                     -- "Profile Picture" (public), required by the API
+  bio               VARCHAR(300) NULL,                     -- "About You" (max 300 characters)
+  call_price        NUMERIC(10,2) NULL,                    -- EGP, "Voice call · 1 hour" (30 minutes = half)
+  chat_price        NUMERIC(10,2) NULL,                    -- EGP, "Chat" plan for one month
+  status            VARCHAR(255) NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'active', 'rejected')),
+  submitted_at      TIMESTAMP(0) WITHOUT TIME ZONE NULL,   -- "Submitted Date" in the admin requests list
   CONSTRAINT doctor_profiles_user_id_unique UNIQUE (user_id),
   CONSTRAINT doctor_profiles_user_id_foreign FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
@@ -144,32 +151,33 @@ CREATE TABLE posts (
   user_id    BIGINT NOT NULL,                              -- a patient or a doctor
   content    TEXT NOT NULL,                                -- API limit: 5000 characters
   created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP(0) WITHOUT TIME ZONE NULL,          -- set when the author edits the post ("Edit Post")
   CONSTRAINT posts_user_id_foreign FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 CREATE INDEX posts_created_at_index ON posts (created_at);
 
--- ============================================================ ERD v4: consultations and payments ----
+-- ============================================================ consultations and payments ----
 
--- Weekly working hours of a doctor (Africa/Cairo local time), cut into slots of slot_minutes.
+-- "Set your availability": one time range per day of the week (Africa/Cairo). No row = "Unavailable".
+-- Calls can start every 30 minutes inside the range.
 CREATE TABLE doctor_schedules (
   id           BIGSERIAL PRIMARY KEY,
   doctor_id    BIGINT NOT NULL,
   day_of_week  VARCHAR(255) NOT NULL CHECK (day_of_week IN ('sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri')),
   start_time   TIME(0) WITHOUT TIME ZONE NOT NULL,
-  end_time     TIME(0) WITHOUT TIME ZONE NOT NULL,
-  slot_minutes SMALLINT NOT NULL,                          -- 15 to 120 (API)
-  is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+  end_time     TIME(0) WITHOUT TIME ZONE NOT NULL,         -- at least 30 minutes after start_time (API)
+  CONSTRAINT doctor_schedules_doctor_id_day_of_week_unique UNIQUE (doctor_id, day_of_week),
   CONSTRAINT doctor_schedules_doctor_id_foreign FOREIGN KEY (doctor_id) REFERENCES doctor_profiles (id) ON DELETE CASCADE
 );
-CREATE INDEX doctor_schedules_doctor_id_day_of_week_index ON doctor_schedules (doctor_id, day_of_week);
 
--- One chat per (patient, doctor). The first messages are free; paying chat_price sets paid_until.
+-- One chat per (patient, doctor): a 2-day free trial ("Start Free Trial"), then the monthly chat plan
+-- (each payment of chat_price adds one month to paid_until, shown as "Renews on").
 CREATE TABLE doctor_chats (
-  id         BIGSERIAL PRIMARY KEY,
-  patient_id BIGINT NOT NULL,
-  doctor_id  BIGINT NOT NULL,
-  status     VARCHAR(255) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
-  paid_until TIMESTAMP(0) WITHOUT TIME ZONE NULL,
+  id            BIGSERIAL PRIMARY KEY,
+  patient_id    BIGINT NOT NULL,
+  doctor_id     BIGINT NOT NULL,
+  trial_ends_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,   -- created_at + 2 days
+  paid_until    TIMESTAMP(0) WITHOUT TIME ZONE NULL,
   created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT doctor_chats_patient_id_doctor_id_unique UNIQUE (patient_id, doctor_id),
   CONSTRAINT doctor_chats_patient_id_foreign FOREIGN KEY (patient_id) REFERENCES patients (id) ON DELETE CASCADE,
@@ -189,13 +197,14 @@ CREATE TABLE doctor_chat_messages (
 );
 CREATE INDEX doctor_chat_messages_chat_id_id_index ON doctor_chat_messages (chat_id, id);
 
--- Voice / video calls, booked in a free slot of the doctor's schedule.
+-- Voice calls of 30 or 60 minutes ("30mins Voice Call", "1h Voice Call"), booked on a day and time.
+-- pending (waiting for the payment) -> upcoming (paid) -> ongoing -> completed; or missed / cancelled.
 CREATE TABLE calls (
-  id           BIGSERIAL PRIMARY KEY,
-  chat_id      BIGINT NOT NULL,
-  type         VARCHAR(255) NOT NULL CHECK (type IN ('voice', 'video')),
-  status       VARCHAR(255) NOT NULL DEFAULT 'pending'
-               CHECK (status IN ('pending', 'ongoing', 'completed', 'missed', 'cancelled')),
+  id               BIGSERIAL PRIMARY KEY,
+  chat_id          BIGINT NOT NULL,
+  duration_minutes SMALLINT NOT NULL,                     -- 30 or 60 (API)
+  status           VARCHAR(255) NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'upcoming', 'ongoing', 'completed', 'missed', 'cancelled')),
   scheduled_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,   -- UTC
   started_at   TIMESTAMP(0) WITHOUT TIME ZONE NULL,
   ended_at     TIMESTAMP(0) WITHOUT TIME ZONE NULL,
@@ -203,19 +212,19 @@ CREATE TABLE calls (
 );
 CREATE INDEX calls_status_scheduled_at_index ON calls (status, scheduled_at);
 
--- What the patient pays: one call (call_id) or chat access (chat_id).
+-- What the patient pays: one call (call_id) or one month of chat (chat_id).
 CREATE TABLE payments (
   id          BIGSERIAL PRIMARY KEY,
   call_id     BIGINT NULL,
   chat_id     BIGINT NULL,
   type        VARCHAR(255) NOT NULL CHECK (type IN ('call', 'chat')),
   amount      NUMERIC(10,2) NOT NULL,                      -- EGP
-  method      VARCHAR(255) NOT NULL CHECK (method IN ('card', 'instapay', 'vodafone_cash')),
+  method      VARCHAR(255) NOT NULL CHECK (method IN ('card', 'wallet', 'fawry')),  -- "Credit / Debit Card", "Mobile Wallet", "Pay at Fawry"
   gateway     VARCHAR(255) NOT NULL CHECK (gateway IN ('paymob', 'stripe')),
   gateway_ref VARCHAR(255) NULL,                           -- our reference at the gateway (+ ":" transaction id)
   status      VARCHAR(255) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
   paid_at     TIMESTAMP(0) WITHOUT TIME ZONE NULL,
-  created_at  TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- unpaid payments expire after 30 minutes
+  created_at  TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- unpaid: expires after 30 minutes (Fawry: 24 hours)
   CONSTRAINT payments_call_id_unique UNIQUE (call_id),
   CONSTRAINT payments_call_id_foreign FOREIGN KEY (call_id) REFERENCES calls (id) ON DELETE SET NULL,
   CONSTRAINT payments_chat_id_foreign FOREIGN KEY (chat_id) REFERENCES doctor_chats (id) ON DELETE SET NULL
@@ -236,6 +245,15 @@ CREATE TABLE doctor_payouts (
 );
 CREATE INDEX doctor_payouts_status_due_at_index ON doctor_payouts (status, due_at);
 
+-- "Why are you leaving?": the optional reason given when an account is deleted. No user id, no personal data.
+CREATE TABLE account_deletions (
+  id         BIGSERIAL PRIMARY KEY,
+  role       VARCHAR(255) NOT NULL CHECK (role IN ('patient', 'doctor')),
+  reason     VARCHAR(255) NULL CHECK (reason IN ('not_useful', 'privacy_concerns', 'found_another_app')),
+  details    TEXT NULL,                                    -- "Tell us more…"
+  created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- --------------------------------- Laravel / Sanctum tables used by the API ----
 -- Created by Laravel's own migrations. Listed here because the API depends on them.
 
@@ -251,7 +269,7 @@ CREATE TABLE personal_access_tokens (
   id             BIGSERIAL PRIMARY KEY,
   tokenable_type VARCHAR(255) NOT NULL,
   tokenable_id   BIGINT NOT NULL,
-  name           VARCHAR(255) NOT NULL,
+  name           TEXT NOT NULL,
   token          VARCHAR(64)  NOT NULL,
   abilities      TEXT NULL,
   last_used_at   TIMESTAMP(0) WITHOUT TIME ZONE NULL,

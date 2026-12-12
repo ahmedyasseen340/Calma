@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Deletes an account for good: the user row (the database removes the profile, chat messages, mood logs,
  * completed challenges and posts through ON DELETE CASCADE), the login tokens, the reset code,
- * and the private files (voice recordings, doctor chat files, ID card, certificate) and the doctor's photo.
+ * and the private files (voice recordings, doctor chat files, national ID, certificate) and the doctor's photo.
  * Payments stay (their chat_id / call_id become NULL) because they are money records.
  */
 class AccountEraser
@@ -32,7 +32,8 @@ class AccountEraser
         if ($user->isDoctor() && $user->doctorProfile) {
             $profile = $user->doctorProfile;
             $privateFiles = [
-                $profile->id_card_img,
+                $profile->national_id_front,
+                $profile->national_id_back,
                 $profile->certificate_img,
                 ...DoctorChatMessage::whereIn('chat_id', $profile->chats()->select('id'))
                     ->whereNotNull('file_path')->pluck('file_path')->all(),

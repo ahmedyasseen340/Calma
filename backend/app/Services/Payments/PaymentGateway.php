@@ -11,7 +11,7 @@ interface PaymentGateway
     /** Name stored in payments.gateway (ERD v4: paymob, stripe). */
     public function name(): string;
 
-    /** The methods this gateway can take right now (card, instapay, vodafone_cash). */
+    /** The methods this gateway can take right now (card, wallet, fawry). */
     public function availableMethods(): array;
 
     /**

@@ -12,39 +12,52 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DoctorApprovalController extends Controller
 {
-    // GET /api/admin/doctors?status=pending
+    private const DOCUMENTS = [
+        'national_id_front' => 'national_id_front',
+        'national_id_back' => 'national_id_back',
+        'certificate' => 'certificate_img',
+    ];
+
+    // GET /api/admin/doctors?status=pending   ("Doctor Registration Requests", with the three counters)
     public function index(Request $request): JsonResponse
     {
         $request->validate(['status' => ['nullable', 'in:pending,active,rejected']]);
 
-        $doctors = DoctorProfile::with('user:id,name,email,birth_date')
+        $doctors = DoctorProfile::with('user:id,first_name,last_name,email,birth_date')
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->latest('id')
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
             ->paginate(15);
 
-        return response()->json($doctors);
-    }
-
-    // GET /api/admin/doctors/{doctor} : the doctor's file, with links to the ID card and the certificate
-    public function show(DoctorProfile $doctor): JsonResponse
-    {
-        $doctor->load('user:id,name,email,birth_date');
-
         return response()->json([
-            'doctor' => $doctor,
-            'documents' => [
-                'id_card' => url("/api/admin/doctors/{$doctor->id}/documents/id_card"),
-                'certificate' => url("/api/admin/doctors/{$doctor->id}/documents/certificate"),
+            ...$doctors->toArray(),
+            'counts' => [
+                'pending_requests' => DoctorProfile::where('status', DoctorProfile::STATUS_PENDING)->count(),   // "Total Pending Requests"
+                'registered_doctors' => DoctorProfile::count(),                                                  // "Total Registered Doctors"
+                'verified_profiles' => DoctorProfile::where('status', DoctorProfile::STATUS_ACTIVE)->count(),   // "Verified Profiles"
             ],
         ]);
     }
 
-    // GET /api/admin/doctors/{doctor}/documents/{type}   (type: id_card | certificate) : private files, admin only
+    // GET /api/admin/doctors/{doctor} : "Doctor Registration Details", with links to the private documents
+    public function show(DoctorProfile $doctor): JsonResponse
+    {
+        $doctor->load('user:id,first_name,last_name,email,birth_date');
+
+        return response()->json([
+            'doctor' => $doctor,
+            'documents' => collect(self::DOCUMENTS)
+                ->map(fn ($column, $type) => $doctor->{$column} ? url("/api/admin/doctors/{$doctor->id}/documents/{$type}") : null)
+                ->all(),
+        ]);
+    }
+
+    // GET /api/admin/doctors/{doctor}/documents/{type}   (national_id_front | national_id_back | certificate) : admin only
     public function document(DoctorProfile $doctor, string $type): StreamedResponse
     {
-        abort_unless(in_array($type, ['id_card', 'certificate'], true), 404);
+        abort_unless(isset(self::DOCUMENTS[$type]), 404);
 
-        $path = $type === 'id_card' ? $doctor->id_card_img : $doctor->certificate_img;
+        $path = $doctor->{self::DOCUMENTS[$type]};
         abort_unless($path && Storage::exists($path), 404);
 
         return Storage::response($path);

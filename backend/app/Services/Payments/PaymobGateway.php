@@ -51,7 +51,7 @@ class PaymobGateway implements PaymentGateway
 
         $reference = 'calma-'.$payment->id.'-'.Str::lower(Str::random(8));
         $cents = (int) round(((float) $payment->amount) * 100);
-        [$first, $last] = array_pad(explode(' ', trim($payer->name), 2), 2, 'NA');
+        [$first, $last] = [$payer->first_name, $payer->last_name];
 
         $response = Http::timeout(20)
             ->withHeaders(['Authorization' => 'Token '.$cfg['secret_key']])

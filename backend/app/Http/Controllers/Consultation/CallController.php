@@ -17,46 +17,66 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Voice / video calls (calls, ERD v4), always inside the patient-doctor chat.
+ * Voice calls ("Book a Call", "Calls History", the doctor's "Appointments"), inside the patient-doctor chat.
+ * The screens have voice calls only, of 30 minutes ("30mins Voice Call") or 1 hour ("1h Voice Call").
  *
- *   patient books a free slot + pays call_price  -> call "pending"
- *   doctor starts it (from 10 minutes before)    -> "ongoing"
- *   doctor or patient ends it                    -> "completed"; the doctor's payout is due 2 days later
- *   cancelled before it starts                   -> "cancelled" and the money goes back
- *   nobody started it 30 minutes after its time  -> "missed" (hourly job)
+ *   patient picks a day + time and pays           -> "pending" until the payment is confirmed
+ *   payment confirmed                             -> "upcoming"
+ *   doctor starts it (from 10 minutes before)     -> "ongoing"
+ *   doctor or patient ends it                     -> "completed"; the doctor's payout is due 2 days later
+ *   cancelled before it starts                    -> "cancelled" and the money goes back
+ *   nobody started it 30 minutes after its time   -> "missed" (hourly job)
  *
- * The audio/video connection itself (WebRTC, Agora, ...) is the app's part; the API keeps the state.
+ * The audio connection itself (WebRTC, Agora, ...) is the app's part; the API keeps the state.
  */
 class CallController extends Controller
 {
-    // GET /api/calls?status=pending&upcoming=1
+    // GET /api/calls?status=completed            ("Calls History": All / Completed / Missed / Cancelled)
+    // GET /api/calls?date=2026-12-06              (the doctor's "My Appointments" for one day, Egypt time)
+    // GET /api/calls?upcoming=1
     public function index(Request $request): JsonResponse
     {
         $request->validate([
-            'status' => ['nullable', Rule::in([Call::STATUS_PENDING, Call::STATUS_ONGOING, Call::STATUS_COMPLETED, Call::STATUS_MISSED, Call::STATUS_CANCELLED])],
+            'status' => ['nullable', Rule::in([Call::STATUS_PENDING, Call::STATUS_UPCOMING, Call::STATUS_ONGOING, Call::STATUS_COMPLETED, Call::STATUS_MISSED, Call::STATUS_CANCELLED])],
             'upcoming' => ['nullable', 'boolean'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
+
+        $day = $request->date ? Carbon::parse($request->date, config('calma.timezone')) : null;
 
         $user = $request->user();
 
         $calls = Call::query()
-            ->with(['chat.doctor.user:id,name', 'chat.patient.user:id,name', 'payment'])
+            ->with(['chat.doctor.user:id,first_name,last_name', 'chat.patient.user:id,first_name,last_name', 'payment'])
             ->whereHas('chat', fn ($q) => $user->isPatient()
                 ? $q->where('patient_id', $user->patient?->id)
                 : $q->where('doctor_id', $user->doctorProfile?->id))
             // a booking that was never paid is not shown to the doctor
             ->when($user->isDoctor(), fn ($q) => $q->whereHas('payment', fn ($p) => $p->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_REFUNDED])))
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->when($request->boolean('upcoming'), fn ($q) => $q->where('scheduled_at', '>=', now()->subHours(3))
-                ->whereIn('status', [Call::STATUS_PENDING, Call::STATUS_ONGOING]))
-            ->when($request->boolean('upcoming'), fn ($q) => $q->orderBy('scheduled_at'), fn ($q) => $q->orderByDesc('scheduled_at'))
-            ->paginate(20)
+            ->when($day, fn ($q) => $q->whereBetween('scheduled_at', [$day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()]))
+            ->when($request->boolean('upcoming'), fn ($q) => $q->where('scheduled_at', '>=', now()->subHours(2))
+                ->whereIn('status', [Call::STATUS_UPCOMING, Call::STATUS_ONGOING]))
+            ->when($request->boolean('upcoming') || $day, fn ($q) => $q->orderBy('scheduled_at'), fn ($q) => $q->orderByDesc('scheduled_at'))
+            ->paginate(50)
             ->through(fn (Call $c) => $this->present($c));
+
+        if ($day) {
+            // "4 calls · 2 left"
+            $all = collect($calls->items());
+            $extra = [
+                'date' => $request->date,
+                'total' => $all->whereNotIn('status', [Call::STATUS_CANCELLED, Call::STATUS_PENDING])->count(),
+                'left' => $all->whereIn('status', [Call::STATUS_UPCOMING, Call::STATUS_ONGOING])->count(),
+            ];
+
+            return response()->json([...$calls->toArray(), 'summary' => $extra]);
+        }
 
         return response()->json($calls);
     }
 
-    // POST /api/calls   { doctor_id, type: voice|video, scheduled_at (a slot's starts_at), method }   (patient)
+    // POST /api/calls   { doctor_id, duration_minutes: 30|60, scheduled_at (a slot's starts_at), method: card|wallet|fawry }
     public function store(Request $request, SlotService $slots, PaymentService $payments): JsonResponse
     {
         $patient = $request->user()->patient;
@@ -64,7 +84,7 @@ class CallController extends Controller
 
         $data = $request->validate([
             'doctor_id' => ['required', 'integer'],
-            'type' => ['required', Rule::in(Call::TYPES)],
+            'duration_minutes' => ['required', 'integer', Rule::in(Call::DURATIONS)],
             'scheduled_at' => ['required', 'date', 'after:now'],
             'method' => ['required', Rule::in($payments->gateway()->availableMethods())],
         ], ['method.in' => 'طريقة الدفع دي مش متاحة دلوقتي.', 'scheduled_at.after' => 'الميعاد لازم يكون في المستقبل.']);
@@ -72,31 +92,33 @@ class CallController extends Controller
         $doctor = DoctorProfile::find($data['doctor_id']);
         abort_unless($doctor && $doctor->isActive(), 404, 'الدكتور ده مش متاح.');
         abort_if($doctor->call_price === null || (float) $doctor->call_price <= 0, 422, 'الدكتور لسه ما حددش سعر المكالمة.');
+        $minutes = (int) $data['duration_minutes'];
 
         $start = Carbon::parse($data['scheduled_at'])->utc()->setSecond(0);
 
-        $call = DB::transaction(function () use ($doctor, $patient, $data, $start, $slots, $payments) {
+        if ($data['method'] === 'fawry' && $start->lt(now()->addHours(config('calma.fawry_expire_hours')))) {
+            throw ValidationException::withMessages(['method' => ['الدفع في فوري متاح للمكالمات اللي ميعادها بعد '.config('calma.fawry_expire_hours').' ساعة على الأقل.']]);
+        }
+
+        $call = DB::transaction(function () use ($doctor, $patient, $data, $start, $minutes, $slots, $payments) {
             // one booking at a time per doctor: lock the doctor's row while checking the slot
             DoctorProfile::whereKey($doctor->id)->lockForUpdate()->first();
 
-            $schedule = $slots->scheduleFor($doctor, $start);
-            if (! $schedule) {
+            if (! $slots->fitsSchedule($doctor, $start, $minutes)) {
                 throw ValidationException::withMessages(['scheduled_at' => ['الميعاد ده مش من مواعيد الدكتور.']]);
             }
-            if (! $slots->isFree($doctor, $start, $schedule->slot_minutes)) {
+            if (! $slots->isFree($doctor, $start, $minutes)) {
                 throw ValidationException::withMessages(['scheduled_at' => ['الميعاد ده اتحجز، اختار ميعاد تاني.']]);
             }
 
+            // the call belongs to the patient-doctor chat; a first booking opens it (with its free trial)
             $chat = DoctorChat::firstOrCreate(
                 ['patient_id' => $patient->id, 'doctor_id' => $doctor->id],
-                ['status' => DoctorChat::STATUS_ACTIVE],
+                ['trial_ends_at' => now()->addDays(config('calma.chat_trial_days'))],
             );
-            if (! $chat->isActive()) {
-                $chat->update(['status' => DoctorChat::STATUS_ACTIVE]); // a new booking opens the chat again
-            }
 
             $call = $chat->calls()->create([
-                'type' => $data['type'],
+                'duration_minutes' => $minutes,
                 'status' => Call::STATUS_PENDING,
                 'scheduled_at' => $start,
             ]);
@@ -104,14 +126,14 @@ class CallController extends Controller
             $payments->newPayment([
                 'call_id' => $call->id,
                 'type' => Payment::TYPE_CALL,
-                'amount' => $doctor->call_price,
+                'amount' => $doctor->priceFor($minutes),
                 'method' => $data['method'],
             ]);
 
             return $call;
         });
 
-        $result = $payments->start($call->payment, $request->user(), 'Calma '.$call->type.' call with '.$doctor->user->name);
+        $result = $payments->start($call->payment, $request->user(), 'Calma '.$minutes.'-minute voice call with '.$doctor->user->name);
 
         return response()->json([
             'message' => $result['payment']->status === Payment::STATUS_PAID
@@ -135,7 +157,7 @@ class CallController extends Controller
     public function cancel(Request $request, Call $call, PaymentService $payments): JsonResponse
     {
         $side = $this->side($request, $call);
-        abort_unless($call->status === Call::STATUS_PENDING, 409, 'المكالمة دي مينفعش تتلغي دلوقتي.');
+        abort_unless(in_array($call->status, [Call::STATUS_PENDING, Call::STATUS_UPCOMING], true), 409, 'المكالمة دي مينفعش تتلغي دلوقتي.');
 
         if ($side === 'patient' && $call->scheduled_at->lt(now()->addHours(config('calma.call_cancel_hours')))) {
             abort(409, 'الإلغاء متاح لحد '.config('calma.call_cancel_hours').' ساعة قبل الميعاد.');
@@ -154,7 +176,7 @@ class CallController extends Controller
     public function start(Request $request, Call $call): JsonResponse
     {
         abort_unless($this->side($request, $call) === 'doctor', 403);
-        abort_unless($call->status === Call::STATUS_PENDING, 409, 'المكالمة دي مش مستنية تبدأ.');
+        abort_unless($call->status === Call::STATUS_UPCOMING, 409, 'المكالمة دي مش مستنية تبدأ.');
         abort_unless($call->payment?->status === Payment::STATUS_PAID, 409, 'المكالمة دي لسه مش مدفوعة.');
         abort_if(
             now()->lt($call->scheduled_at->copy()->subMinutes(config('calma.call_start_early_minutes'))),
@@ -196,17 +218,24 @@ class CallController extends Controller
 
     private function present(Call $call): array
     {
-        $call->loadMissing(['chat.doctor.user:id,name', 'chat.patient.user:id,name', 'payment']);
+        $call->loadMissing(['chat.doctor.user:id,first_name,last_name', 'chat.patient.user:id,first_name,last_name', 'payment']);
 
         return [
             'id' => $call->id,
             'chat_id' => $call->chat_id,
-            'type' => $call->type,
+            'type' => 'voice',
+            'duration_minutes' => $call->duration_minutes,
             'status' => $call->status,
             'scheduled_at' => $call->scheduled_at,
             'started_at' => $call->started_at,
             'ended_at' => $call->ended_at,
-            'doctor' => ['id' => $call->chat->doctor_id, 'name' => $call->chat->doctor->user->name, 'photo_url' => $call->chat->doctor->photo_url],
+            'talked_minutes' => $call->talkedMinutes(),   // "25 min" in Calls History
+            'doctor' => [
+                'id' => $call->chat->doctor_id,
+                'name' => $call->chat->doctor->user->name,
+                'specialization' => $call->chat->doctor->specialization,
+                'photo_url' => $call->chat->doctor->photo_url,
+            ],
             'patient' => ['id' => $call->chat->patient_id, 'name' => $call->chat->patient->user->name],
             'payment' => $call->payment?->only(['id', 'amount', 'method', 'status', 'paid_at']),
         ];

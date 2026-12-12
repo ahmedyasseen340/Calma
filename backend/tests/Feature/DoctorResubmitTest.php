@@ -27,10 +27,11 @@ class DoctorResubmitTest extends TestCase
         $u = User::factory()->create(['role' => 'doctor', 'email' => 'doc@example.com']);
         Storage::disk('public')->put('doctors/photos/old.jpg', 'x');
         Storage::disk('local')->put('doctors/id_cards/old.jpg', 'x');
+        Storage::disk('local')->put('doctors/id_cards/old-back.jpg', 'x');
         Storage::disk('local')->put('doctors/certificates/old.jpg', 'x');
         DoctorProfile::create([
-            'user_id' => $u->id, 'specialization' => 'Old', 'id_card_img' => 'doctors/id_cards/old.jpg', 'certificate_img' => 'doctors/certificates/old.jpg',
-            'contact_links' => ['phones' => ['01012345678'], 'clinic_url' => null], 'photo' => 'doctors/photos/old.jpg', 'status' => $status,
+            'user_id' => $u->id, 'specialization' => 'Addiction Psychiatry', 'national_id_front' => 'doctors/id_cards/old.jpg', 'national_id_back' => 'doctors/id_cards/old-back.jpg', 'certificate_img' => 'doctors/certificates/old.jpg',
+            'phone' => '01012345678', 'clinic_url' => null, 'photo' => 'doctors/photos/old.jpg', 'status' => $status,
         ]);
 
         return $u;
@@ -40,11 +41,12 @@ class DoctorResubmitTest extends TestCase
     {
         return array_merge([
             'email' => 'doc@example.com', 'password' => 'password',
-            'name' => 'Sara Hassan', 'birth_date' => '1986-06-21',
-            'specialization' => 'Psychiatry', 'phone' => '01099988877',
+            'first_name' => 'Sara', 'last_name' => 'Hassan', 'birth_date' => '1986-06-21',
+            'specialization' => 'General Psychiatry', 'phone' => '01099988877',
             'clinic_url' => 'https://clinic.example.com', 'bio' => 'استشاري',
             'photo' => UploadedFile::fake()->image('p.jpg'),
-            'id_card_img' => UploadedFile::fake()->image('id.jpg'),
+            'national_id_front' => UploadedFile::fake()->image('id.jpg'),
+            'national_id_back' => UploadedFile::fake()->image('id-back.jpg'),
             'certificate_img' => UploadedFile::fake()->image('c.jpg'),
         ], $override);
     }
@@ -72,17 +74,20 @@ class DoctorResubmitTest extends TestCase
 
         $profile = $user->doctorProfile->fresh();
         $this->assertSame('pending', $profile->status);
-        $this->assertSame('Psychiatry', $profile->specialization);
-        $this->assertSame(['phones' => ['01099988877'], 'clinic_url' => 'https://clinic.example.com'], $profile->contact_links);
+        $this->assertSame('General Psychiatry', $profile->specialization);
+        $this->assertSame('01099988877', $profile->phone);
+        $this->assertSame('https://clinic.example.com', $profile->clinic_url);
         $this->assertSame('1986-06-21', $user->fresh()->birth_date->toDateString());
         $this->assertSame('Sara Hassan', $user->fresh()->name);
 
         // new files are stored, the rejected ones are deleted
         Storage::disk('public')->assertExists($profile->photo);
-        Storage::disk('local')->assertExists($profile->id_card_img);
+        Storage::disk('local')->assertExists($profile->national_id_front);
+        Storage::disk('local')->assertExists($profile->national_id_back);
         Storage::disk('local')->assertExists($profile->certificate_img);
         Storage::disk('public')->assertMissing('doctors/photos/old.jpg');
         Storage::disk('local')->assertMissing('doctors/id_cards/old.jpg');
+        Storage::disk('local')->assertMissing('doctors/id_cards/old-back.jpg');
         Storage::disk('local')->assertMissing('doctors/certificates/old.jpg');
 
         // it is a normal pending doctor now: waits for the admin
@@ -109,7 +114,7 @@ class DoctorResubmitTest extends TestCase
         $this->send(['email' => 'nobody@example.com'])->assertUnprocessable()->assertJsonValidationErrors('email');
 
         $this->assertSame('rejected', $user->doctorProfile->fresh()->status);
-        $this->assertSame('Old', $user->doctorProfile->fresh()->specialization);
+        $this->assertSame('Addiction Psychiatry', $user->doctorProfile->fresh()->specialization);
     }
 
     public function test_only_a_rejected_doctor_can_use_it(): void
@@ -130,13 +135,27 @@ class DoctorResubmitTest extends TestCase
         $user = $this->doctor('rejected');
 
         $payload = $this->payload();
-        unset($payload['id_card_img']);
+        unset($payload['national_id_back']);
         $this->post('/api/auth/doctor/resubmit', $payload, ['Accept' => 'application/json'])
-            ->assertUnprocessable()->assertJsonValidationErrors('id_card_img');
+            ->assertUnprocessable()->assertJsonValidationErrors('national_id_back');
 
         $this->send(['bio' => str_repeat('ب', 301)])->assertUnprocessable()->assertJsonValidationErrors('bio');
-        $this->send(['phone' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('contact_links.phones.0');
+        $this->send(['phone' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('phone');
 
         $this->assertSame('rejected', $user->doctorProfile->fresh()->status);
+    }
+
+    public function test_the_doctor_can_send_a_new_week_and_new_prices_with_the_data(): void
+    {
+        $user = $this->doctor('rejected');
+
+        $this->send([
+            'availability' => [['day_of_week' => 'sat', 'start_time' => '12:00', 'end_time' => '15:00']],
+            'call_price' => '400', 'chat_price' => '120',
+        ])->assertOk();
+
+        $profile = $user->doctorProfile->fresh();
+        $this->assertSame(['sat'], $profile->schedules()->pluck('day_of_week')->all());
+        $this->assertSame('400.00', (string) $profile->call_price);
     }
 }

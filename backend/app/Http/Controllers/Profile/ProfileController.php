@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\DoctorProfile;
 use App\Models\Patient;
 use App\Models\User;
-use App\Support\ContactLinks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -17,11 +16,11 @@ use Illuminate\Validation\Rule;
 /**
  * Patients and doctors edit their own data. Send only the fields you want to change.
  *
- * PATIENT can edit : name, birth_date (still older than 16), marital_status.
- *         cannot   : email, gender.
- * DOCTOR  can edit : name, contact_links (phones, clinic_url), bio (max 300), photo, specialization,
- *                    call_price, chat_price.
- *         cannot   : email, birth_date, ID card, certificate, status.
+ * PATIENT ("My Profile")  can edit : first_name, last_name, birth_date (still older than 16), marital_status.
+ *                          cannot   : email, gender.
+ * DOCTOR  ("Profile")     can edit : first_name, last_name, birth_date, specialization, phone, clinic_url,
+ *                                    bio ("About", max 300), photo, call_price, chat_price.
+ *                          cannot   : email, national ID, certificate, status.
  *
  * Changing the specialization sends the doctor back to `pending` until an admin approves again
  * (the doctor is logged out meanwhile). Any other change stays active.
@@ -39,7 +38,8 @@ class ProfileController extends Controller
         $oldestAllowedBirthDate = now()->subYears(User::MIN_AGE)->toDateString();
 
         $data = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'first_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'last_name' => ['sometimes', 'required', 'string', 'max:255'],
             'birth_date' => ['sometimes', 'required', 'date', 'after:1900-01-01', 'before:'.$oldestAllowedBirthDate],
             'marital_status' => ['sometimes', 'required', Rule::in(Patient::MARITAL_STATUSES)],
         ], [
@@ -47,7 +47,7 @@ class ProfileController extends Controller
         ]);
 
         DB::transaction(function () use ($user, $patient, $data) {
-            $user->fill(Arr::only($data, ['name', 'birth_date']))->save();
+            $user->fill(Arr::only($data, ['first_name', 'last_name', 'birth_date']))->save();
             $patient->fill(Arr::only($data, ['marital_status']))->save();
         });
 
@@ -64,24 +64,24 @@ class ProfileController extends Controller
         $profile = $user->doctorProfile;
         abort_unless($profile, 403);
 
-        $sentLinks = $request->has('contact_links') || $request->has('phone') || $request->has('clinic_url');
-        if ($sentLinks) {
-            // a phone or clinic link alone changes only that part, the rest stays as it was
-            $merged = array_replace($profile->contactLinks(), ContactLinks::fromRequest($request) ?? []);
-            $request->merge(['contact_links' => $merged]);
-        }
+        $oldestAllowedBirthDate = now()->subYears(User::MIN_AGE)->toDateString();
 
         $data = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'specialization' => ['sometimes', 'required', 'string', 'max:255'],
+            'first_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'last_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'birth_date' => ['sometimes', 'required', 'date', 'after:1900-01-01', 'before:'.$oldestAllowedBirthDate],
+            'specialization' => ['sometimes', 'required', Rule::in(DoctorProfile::SPECIALIZATIONS)],
+            'phone' => ['sometimes', 'required', 'string', 'regex:'.DoctorProfile::PHONE_REGEX],
+            'clinic_url' => ['sometimes', 'nullable', 'url', 'max:255'],
             'photo' => ['sometimes', 'image', 'max:4096'],
             'bio' => ['sometimes', 'nullable', 'string', 'max:'.DoctorProfile::BIO_MAX_LENGTH],
-            'call_price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
-            'chat_price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
-            ...ContactLinks::rules(required: true, sometimes: true),
+            'call_price' => ['sometimes', 'required', 'numeric', 'min:1', 'max:100000'],
+            'chat_price' => ['sometimes', 'required', 'numeric', 'min:1', 'max:100000'],
         ], [
-            ...ContactLinks::messages(),
+            'phone.regex' => 'رقم التليفون لازم يكون أرقام بس (8 لـ 15 رقم)، ويقدر يبدأ بـ +.',
+            'specialization.in' => 'اختار تخصص من القايمة.',
             'bio.max' => 'البايو لازم ميزيدش عن '.DoctorProfile::BIO_MAX_LENGTH.' حرف.',
+            'birth_date.before' => 'لازم السن يكون أكبر من '.User::MIN_AGE.' سنة.',
         ]);
 
         $needsReapproval = isset($data['specialization']) && $data['specialization'] !== $profile->specialization;
@@ -90,12 +90,9 @@ class ProfileController extends Controller
         $newPhoto = $request->hasFile('photo') ? $request->file('photo')->store('doctors/photos', 'public') : null;
 
         DB::transaction(function () use ($user, $profile, $data, $newPhoto, $needsReapproval) {
-            $user->fill(Arr::only($data, ['name']))->save();
+            $user->fill(Arr::only($data, ['first_name', 'last_name', 'birth_date']))->save();
 
-            $profile->fill(Arr::only($data, ['specialization', 'bio', 'call_price', 'chat_price']));
-            if (array_key_exists('contact_links', $data)) {
-                $profile->contact_links = ContactLinks::clean($data['contact_links']);
-            }
+            $profile->fill(Arr::only($data, ['specialization', 'phone', 'clinic_url', 'bio', 'call_price', 'chat_price']));
             if ($newPhoto) {
                 $profile->photo = $newPhoto;
             }

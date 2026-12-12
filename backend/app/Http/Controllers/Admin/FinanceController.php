@@ -49,7 +49,7 @@ class FinanceController extends Controller
         abort_unless($payment->status === Payment::STATUS_PAID, 409, 'الدفعة دي مش مدفوعة.');
         abort_unless($payments->refund($payment), 502, 'مقدرناش نرجّع الفلوس (يمكن مستحقات الدكتور اتصرفت خلاص).');
 
-        if ($payment->call && $payment->call->status === Call::STATUS_PENDING) {
+        if ($payment->call && in_array($payment->call->status, [Call::STATUS_PENDING, Call::STATUS_UPCOMING], true)) {
             $payment->call->update(['status' => Call::STATUS_CANCELLED]);
         }
 

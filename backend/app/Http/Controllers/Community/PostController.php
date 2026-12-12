@@ -17,17 +17,18 @@ use Illuminate\Http\Request;
 class PostController extends Controller
 {
     private const WITH_AUTHOR = [
-        'user:id,name,role',
-        'user.doctorProfile:id,user_id,specialization,contact_links,photo,bio',
+        'user:id,first_name,last_name,role',
+        'user.doctorProfile:id,user_id,specialization,photo',
     ];
 
-    // GET /api/posts?type=doctor|patient : newest first, paginated
+    // GET /api/posts?type=doctor|patient&mine=1 : newest first, paginated ("All Posts" / "Your Posts")
     public function index(Request $request): JsonResponse
     {
-        $request->validate(['type' => ['nullable', 'in:doctor,patient']]);
+        $request->validate(['type' => ['nullable', 'in:doctor,patient'], 'mine' => ['nullable', 'boolean']]);
 
         $posts = Post::with(self::WITH_AUTHOR)
             ->when($request->type, fn ($q, $t) => $q->whereHas('user', fn ($u) => $u->where('role', $t)))
+            ->when($request->boolean('mine'), fn ($q) => $q->where('user_id', $request->user()->id))
             ->latest('id')
             ->paginate(15)
             ->through(fn (Post $p) => $this->present($p, $request));
@@ -62,7 +63,7 @@ class PostController extends Controller
             'content' => ['required', 'string', 'max:5000'],
         ]);
 
-        $post->update($data);
+        $post->update($data + ['updated_at' => now()]);
 
         return response()->json(['post' => $this->present($post->load(self::WITH_AUTHOR), $request)]);
     }
@@ -95,13 +96,12 @@ class PostController extends Controller
             'is_mine' => $post->user_id === $request->user()->id,
             'content' => $post->content,
             'created_at' => $post->created_at,
-            // patient posts: null, always
+            'updated_at' => $post->updated_at,
+            // "Anonymous · PATIENT" -> null, always ; "Dr. ... · DOCTOR · specialty"
             'author' => $isDoctor && $profile ? [
                 'doctor_id' => $profile->id,
                 'name' => $author->name,
                 'specialization' => $profile->specialization,
-                'contact_links' => $profile->contactLinks(),
-                'bio' => $profile->bio,
                 'photo_url' => $profile->photo_url,
             ] : null,
         ];

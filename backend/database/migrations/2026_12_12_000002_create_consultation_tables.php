@@ -5,14 +5,15 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * ERD & Schema v4, part 2: the doctor consultation and payments tables (all NEW in v4).
+ * Calma schema from the Figma screens, part 2: the new tables.
  *
- *  doctor_schedules      weekly working hours of a doctor, cut into slots of slot_minutes
- *  doctor_chats          one chat per (patient, doctor) pair; paid_until = end of the paid chat access
+ *  doctor_schedules      "Set your availability": one time range per day of the week (no row = Unavailable)
+ *  doctor_chats          one chat per (patient, doctor): 2-day free trial, then a monthly chat plan (paid_until)
  *  doctor_chat_messages  messages inside a doctor chat (text and/or a private file)
- *  calls                 voice / video calls booked inside a chat
- *  payments              what the patient pays: a call (call_id) or chat access (chat_id)
- *  doctor_payouts        the doctor's share of a payment, released 2 days after the session
+ *  calls                 voice calls of 30 or 60 minutes, booked on a day and time ("Book a Call")
+ *  payments              what the patient pays: a call or a month of chat; card, mobile wallet or Fawry
+ *  doctor_payouts        the doctor's share of a payment, released 2 days after the session (ERD v4)
+ *  account_deletions     the optional reason a user gave when deleting the account (no personal data)
  */
 return new class extends Migration
 {
@@ -24,17 +25,15 @@ return new class extends Migration
             $table->enum('day_of_week', ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']);
             $table->time('start_time');
             $table->time('end_time');
-            $table->unsignedSmallInteger('slot_minutes'); // session length
-            $table->boolean('is_active')->default(true);
-            $table->index(['doctor_id', 'day_of_week']);
+            $table->unique(['doctor_id', 'day_of_week']);
         });
 
         Schema::create('doctor_chats', function (Blueprint $table) {
             $table->id();
             $table->foreignId('patient_id')->constrained()->cascadeOnDelete();
             $table->foreignId('doctor_id')->constrained('doctor_profiles')->cascadeOnDelete();
-            $table->enum('status', ['active', 'closed'])->default('active');
-            $table->timestamp('paid_until')->nullable();
+            $table->timestamp('trial_ends_at');            // "2-day free chatting trial"
+            $table->timestamp('paid_until')->nullable();   // end of the paid month ("Renews on")
             $table->timestamp('created_at')->useCurrent();
             $table->unique(['patient_id', 'doctor_id']);
             $table->index('doctor_id');
@@ -54,8 +53,8 @@ return new class extends Migration
         Schema::create('calls', function (Blueprint $table) {
             $table->id();
             $table->foreignId('chat_id')->constrained('doctor_chats')->cascadeOnDelete();
-            $table->enum('type', ['voice', 'video']);
-            $table->enum('status', ['pending', 'ongoing', 'completed', 'missed', 'cancelled'])->default('pending');
+            $table->unsignedSmallInteger('duration_minutes'); // 30 or 60 (the plan the patient chose)
+            $table->enum('status', ['pending', 'upcoming', 'ongoing', 'completed', 'missed', 'cancelled'])->default('pending');
             $table->timestamp('scheduled_at');
             $table->timestamp('started_at')->nullable();
             $table->timestamp('ended_at')->nullable();
@@ -68,7 +67,7 @@ return new class extends Migration
             $table->foreignId('chat_id')->nullable()->constrained('doctor_chats')->nullOnDelete();
             $table->enum('type', ['call', 'chat']);
             $table->decimal('amount', 10, 2); // paid by the patient, EGP
-            $table->enum('method', ['card', 'instapay', 'vodafone_cash']);
+            $table->enum('method', ['card', 'wallet', 'fawry']);
             $table->enum('gateway', ['paymob', 'stripe']);
             $table->string('gateway_ref')->nullable();
             $table->enum('status', ['pending', 'paid', 'failed', 'refunded'])->default('pending');
@@ -87,10 +86,19 @@ return new class extends Migration
             $table->timestamp('released_at')->nullable();
             $table->index(['status', 'due_at']);
         });
+
+        Schema::create('account_deletions', function (Blueprint $table) {
+            $table->id();
+            $table->enum('role', ['patient', 'doctor']);
+            $table->enum('reason', ['not_useful', 'privacy_concerns', 'found_another_app'])->nullable();
+            $table->text('details')->nullable(); // "Tell us more…"
+            $table->timestamp('created_at')->useCurrent();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('account_deletions');
         Schema::dropIfExists('doctor_payouts');
         Schema::dropIfExists('payments');
         Schema::dropIfExists('calls');

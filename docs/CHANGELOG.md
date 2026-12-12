@@ -2,7 +2,37 @@
 
 Changes made to the backend and the database design, newest first.
 
-## ERD & Schema v4: doctor consultations, calls and payments (database change)
+## Database and API rebuilt from the Figma screens (database change)
+The Figma screens (file Calma-UI-Design: pages Patient, Doctor and Main/Admin) are now the source of the design. ERD v4 is kept wherever the screens agree with it. This version **replaces** the ERD v4 migrations below, which were never pushed or run on Supabase: `2026_12_12_000001_apply_erd_v4_to_existing_tables` is now `2026_12_12_000001_update_tables_for_figma_screens`. Both migrations keep the existing Supabase data and have a full `down()`.
+
+- `2026_12_12_000001_update_tables_for_figma_screens`
+  - `users`: `first_name` + `last_name` stay; new **`birth_date`** (copied from `patients.dob` / `doctor_profiles.dob`).
+  - `doctor_profiles`: `id_card_img` becomes **`national_id_front`**, new **`national_id_back`**; `phone` + `clinic_url` stay; new **`call_price`**, **`chat_price`** and **`submitted_at`**; `dob` removed.
+  - `chat_messages`: `voice_path` + `voice_analysis` json (as in v4). `posts`: new **`updated_at`**.
+- `2026_12_12_000002_create_consultation_tables`: **`doctor_schedules`** (one time range per day), **`doctor_chats`** (`trial_ends_at`, `paid_until`), **`doctor_chat_messages`**, **`calls`** (`duration_minutes`), **`payments`**, **`doctor_payouts`**, **`account_deletions`**.
+
+Differences from ERD v4, each with the screen that causes it:
+| v4 | Now | Screen |
+|---|---|---|
+| `users.name` | `first_name` + `last_name` | Sign up (patient and doctor): "First Name", "Second Name" |
+| `contact_links` json | `phone` + `clinic_url` columns | Doctor sign up / Edit profile: "Clinic Phone Number", "Clinic Website URL" |
+| `id_card_img` | `national_id_front` + `national_id_back` | Doctor sign up: "National ID (front and back)"; admin doctor request |
+| free text specialization | 6 fixed specialties | Doctor sign up: specialization list |
+| `doctor_schedules` with `slot_minutes`, `is_active`, many ranges | one time range per day, calls start every 30 minutes | Doctor "Set your availability" (day on/off, From/To) |
+| call type voice/video, one length | voice only, 30 or 60 minutes, 30 = half the price; status `upcoming` | Patient "Book a Call" (Voice call, 1 hour / 30 min) |
+| 3 free messages, 7-day chat, doctor can close the chat | 2-day free trial, then a monthly chat plan (`paid_until`, no auto-renew) | Patient chat "Free trial", "Monthly plan", "Subscriptions" (Renews on) |
+| methods card, instapay, vodafone_cash | card, wallet, fawry (Fawry waits 24 hours, only for calls at least 24 hours ahead) | Patient "Payment method" |
+| no table | `account_deletions` (reason only, no personal data) | Delete account: "Why are you leaving?" |
+| no `posts.updated_at`, no `submitted_at` | added | "Edit Post"; admin "Submitted Date" |
+
+Kept from v4 although the screens don't show them: `doctor_payouts` and the voice columns on `chat_messages`.
+
+API:
+- Register (patient JSON, doctor multipart with national ID front/back, certificate image or PDF, prices and availability), resubmit, profiles and `POST /api/delete-account` (`confirm`, optional `reason`, `details`).
+- `GET|PUT /api/doctor/availability` replaces `/api/doctor/schedules`; `/api/doctors` search and specialization filter; `/api/doctors/{id}/slots?duration=30|60`; `/api/subscriptions`; `GET /api/posts/mine`; admin counts and the national ID documents.
+- Docs: ERD (light/dark), schema mapping, `schema.sql`, `supabase-security.sql`, OpenAPI 5.0.0, Postman, `api-endpoints.md`, README files and `deployment.md`. 146 tests (SQLite and PostgreSQL 16).
+
+## ERD & Schema v4 (replaced by the version above, never run): doctor consultations, calls and payments (database change)
 Two new migrations, written so the existing Supabase data is kept (both have a full `down()`):
 - `2026_12_12_000001_apply_erd_v4_to_existing_tables`
   - `users`: `first_name` + `last_name` become **`name`**; new **`birth_date`** (copied from the old `patients.dob` / `doctor_profiles.dob`).

@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 /**
  * Hourly housekeeping for calls and money (the free Render plan has no cron: GitHub Actions calls
  * POST /api/internal/payments/process, see docs/deployment.md):
- *   1. a payment still unpaid after 30 minutes fails, and its call slot is freed;
+ *   1. a payment still unpaid after 30 minutes (Fawry: 24 hours) fails, and its call slot is freed;
  *   2. a paid call nobody started 30 minutes after its time becomes "missed" (the admin decides on a refund);
  *   3. a call left "ongoing" for 3 hours is ended, so the doctor's payout is created;
  *   4. payouts whose 2 days are over are released.
@@ -26,15 +26,14 @@ class ProcessPayments extends Command
     {
         $expired = 0;
         Payment::where('status', Payment::STATUS_PENDING)
-            ->where('created_at', '<', now()->subMinutes(config('calma.payment_expire_minutes')))
+            ->whereNotIn('id', Payment::query()->stillWaiting()->select('id'))
             ->each(function (Payment $p) use ($payments, &$expired) {
                 $payments->markFailed($p);
                 $expired++;
             });
 
-        $missed = Call::where('status', Call::STATUS_PENDING)
+        $missed = Call::where('status', Call::STATUS_UPCOMING)
             ->where('scheduled_at', '<', now()->subMinutes(config('calma.call_missed_after_minutes')))
-            ->whereHas('payment', fn ($q) => $q->where('status', Payment::STATUS_PAID))
             ->update(['status' => Call::STATUS_MISSED]);
 
         $ended = 0;
